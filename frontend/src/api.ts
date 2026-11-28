@@ -1223,6 +1223,7 @@ export interface WeeklySummaryOut {
   taken: number;
   skipped: number;
   missed: number;
+  missed_by_slot: Record<string, number>;
   checkin_days: number;
   fine_days: number;
   unwell_days: number;

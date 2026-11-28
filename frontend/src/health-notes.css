@@ -214,3 +214,28 @@
   border-color: var(--pp-teal-dark);
   color: var(--pp-teal-dark);
 }
+.ws-warn {
+  margin-bottom: 16px;
+  border-left: 4px solid #b42318;
+  background: #fff8f7;
+}
+.ws-warn h2 {
+  margin-bottom: 2px;
+}
+.ws-warn ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ws-warn li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #f3d6d2;
+}

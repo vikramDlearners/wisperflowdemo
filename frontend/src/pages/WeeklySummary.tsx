@@ -34,6 +34,29 @@ function prepLine(p: VisitPrepOut["points"][number]): string {
   }
 }
 
+const WARNING_ICON: Record<string, string> = { missed: "💊", quiet: "📵", bp_rising: "🩺", sugar_high: "🩸" };
+
+function listOf(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+// The backend sends one warning per missed dose time, so each can be sent to the family on its own.
+// On the page they read better as one line.
+function warningRows(week: WeeklySummaryOut): { kind: string; text: string }[] {
+  const missed = week.warnings.filter((w) => w.kind.startsWith("missed_"));
+  const rows = week.warnings.filter((w) => !w.kind.startsWith("missed_"));
+  if (missed.length === 0) return rows;
+  const slots = missed.map((w) => w.kind.slice("missed_".length)).sort();
+  const counts = slots.map((slot) => week.missed_by_slot[slot] ?? 0);
+  const text =
+    missed.length === 1
+      ? missed[0].text
+      : counts.every((c) => c === counts[0])
+        ? `${week.parent_name} missed the ${listOf(slots)} doses ${counts[0]} times each.`
+        : `${week.parent_name} missed doses again and again: ${listOf(slots.map((slot, i) => `${slot} (${counts[i]} times)`))}.`;
+  return [{ kind: "missed", text }, ...rows];
+}
+
 function nice(iso: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
@@ -122,11 +145,15 @@ export default function WeeklySummary({ familyId }: { familyId: string }) {
             </div>
 
             {week.warnings.length > 0 && (
-              <section className="pp-card" style={{ borderLeft: "4px solid #b42318", marginBottom: 16 }}>
+              <section className="pp-card ws-warn">
                 <h2>Worth a call</h2>
+                <p className="pp-muted">A quick call can find out what's wrong.</p>
                 <ul>
-                  {week.warnings.map((w) => (
-                    <li key={w.kind}>{w.text}</li>
+                  {warningRows(week).map((w) => (
+                    <li key={w.kind}>
+                      <span aria-hidden="true">{WARNING_ICON[w.kind] ?? "⚠️"}</span>
+                      <span>{w.text}</span>
+                    </li>
                   ))}
                 </ul>
               </section>
