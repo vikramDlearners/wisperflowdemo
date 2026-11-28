@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { FormEvent } from "react";
 import { ApiError, members, roles } from "../api";
 import type { MemberOut, RoleOut } from "../api";
 import { RELATIONSHIP_OPTIONS } from "../lib/constants";
 import { useNavigate } from "react-router-dom";
 import "../members-permissions.css";
+import WorkspaceLayout from "../components/WorkspaceLayout";
 
 interface MembersPermissionsProps {
   familyId: string;
@@ -265,11 +266,16 @@ export default function MembersPermissions({ familyId }: MembersPermissionsProps
     }
   };
 
-  if (loading) return <p role="status">Loading members and roles…</p>;
-  if (error) return <p role="alert">{error}</p>;
+  const layout = (body: ReactNode) => (
+    <WorkspaceLayout familyId={familyId} current="members" title="Family members">
+      {body}
+    </WorkspaceLayout>
+  );
+  if (loading) return layout(<p className="pp-content" role="status">Loading members and roles…</p>);
+  if (error) return layout(<p className="pp-content" role="alert">{error}</p>);
 
-  return (
-    <main className="parent-layout wizard-page mp-page" aria-labelledby="members-permissions-heading">
+  return layout(
+    <div className="pp-content wizard-page mp-page" aria-labelledby="members-permissions-heading">
       <h1 id="members-permissions-heading">Family members &amp; permissions</h1>
 
       {actionError && <p role="alert" className="wizard-error">{actionError}</p>}
@@ -405,6 +411,6 @@ export default function MembersPermissions({ familyId }: MembersPermissionsProps
           </form>
         </details>
       </section>
-    </main>
+    </div>,
   );
 }
