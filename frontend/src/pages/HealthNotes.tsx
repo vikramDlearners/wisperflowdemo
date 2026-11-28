@@ -21,6 +21,8 @@ const KINDS: { kind: ReadingKind; label: string; unit: string; example: string }
   { kind: "pulse", label: "Pulse", unit: "bpm", example: "76" },
 ];
 
+const NOTE_EXAMPLE = "BP was 150/95 this morning";
+
 export default function HealthNotes({ familyId }: { familyId: string }) {
   const [profiles, setProfiles] = useState<CareProfileOut[]>([]);
   const [profileId, setProfileId] = useState("");
@@ -134,9 +136,19 @@ export default function HealthNotes({ familyId }: { familyId: string }) {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={3}
-                placeholder="For example: BP was 150/95 this morning. Allergic to penicillin."
+                placeholder="Write a reading, an allergy or a health problem."
                 aria-label="Health note"
+                aria-describedby="hn-examples-label"
               />
+              <div className="hn-examples">
+                <span id="hn-examples-label">Example. Tap to add it.</span>
+                <button
+                  type="button"
+                  onClick={() => setText((t) => (t.trim() ? `${t.trim().replace(/[.]$/, "")}. ${NOTE_EXAMPLE}.` : `${NOTE_EXAMPLE}.`))}
+                >
+                  {NOTE_EXAMPLE}
+                </button>
+              </div>
               <button type="submit" className="pp-btn" disabled={busy || !text.trim() || !profileId}>
                 Save note
               </button>

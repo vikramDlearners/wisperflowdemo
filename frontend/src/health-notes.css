@@ -192,3 +192,25 @@
   pointer-events: none;
   white-space: nowrap;
 }
+.hn-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--pp-muted);
+}
+.hn-examples button {
+  border: 1px dashed var(--pp-line);
+  border-radius: 999px;
+  background: #fff;
+  padding: 4px 10px;
+  font: inherit;
+  color: var(--pp-ink);
+  cursor: pointer;
+}
+.hn-examples button:hover,
+.hn-examples button:focus-visible {
+  border-color: var(--pp-teal-dark);
+  color: var(--pp-teal-dark);
+}

@@ -594,19 +594,6 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.ap-voice-example {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--pp-teal-dark);
-  cursor: pointer;
-}
-.ap-voice-example:hover {
-  text-decoration: underline;
-}
 .ap-voice-hint {
   font-size: 0.75rem;
   color: var(--pp-muted);
@@ -813,4 +800,26 @@
   flex-direction: column;
   gap: 12px;
   padding-bottom: 12px;
+}
+.ap-voice-examples {
+  font-size: 0.8rem;
+  color: var(--pp-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ap-voice-examples button {
+  text-align: left;
+  border: 1px dashed var(--pp-line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--pp-ink);
+  cursor: pointer;
+}
+.ap-voice-examples button:hover,
+.ap-voice-examples button:focus-visible {
+  border-color: var(--pp-teal-dark);
+  color: var(--pp-teal-dark);
 }

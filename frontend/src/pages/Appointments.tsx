@@ -1043,12 +1043,19 @@ export default function Appointments() {
                   <button type="button" className="pp-btn" disabled={reading} onClick={() => void fillFromSpeech()}>
                     {reading ? "Reading…" : "✨ Fill the form"}
                   </button>
-                  {!spoken && (
-                    <button type="button" className="ap-voice-example" onClick={() => setSpoken(VOICE_EXAMPLE)}>
-                      Try an example
-                    </button>
-                  )}
                   <span className="ap-voice-hint">Ctrl + Enter also works</span>
+                </div>
+                <div className="ap-voice-examples">
+                  <span id="ap-voice-examples-label">Example. Tap to use it.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSpoken(VOICE_EXAMPLE);
+                      setReadNote(null);
+                    }}
+                  >
+                    “{VOICE_EXAMPLE}”
+                  </button>
                 </div>
                 {readNote && (
                   <p className={`ap-voice-note${readNote.bad ? " is-bad" : ""}`} role={readNote.bad ? "alert" : "status"}>
