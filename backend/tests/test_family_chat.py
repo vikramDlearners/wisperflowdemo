@@ -46,6 +46,11 @@ def home(client, db_session, monkeypatch):
         ("Did she take her medicines today?", "taken 0 of 1 dose", "medicines.view"),
         ("Which medicines need a refill?", "Metformin: 3 left", "medicines.view"),
         ("What medicines does she take?", "Metformin", "medicines.view"),
+        (
+            "How many medicines do I need for this next week? Do I need to get? Will there be enough medicine for this week?",
+            "Metformin: 1 a day, 7 needed, 3 left. Short by 4.",
+            "medicines.view",
+        ),
         ("Any upcoming appointments?", "no upcoming appointments", "appointments.view"),
         ("Show open tasks", "Pay the bill", "tasks.view"),
         ("Show my tasks", "You have no open tasks", "tasks.view"),
@@ -137,3 +142,13 @@ def test_members_only_and_limits(home):
     assert home["ask"]("").status_code == 422
     assert home["ask"]("x" * 1001).status_code == 422
     assert home["ask"]("hi", [{"role": "system", "text": "x"}]).status_code == 422
+
+
+def test_week_supply_says_enough_when_stock_covers_the_week(home):
+    med = home["db"].query(Medicine).filter_by(care_profile_id=home["mother"].id).one()
+    med.quantity_remaining = 20
+    home["db"].commit()
+    reply = home["ask"]("Will there be enough tablets for next week?").json()["reply"]
+    assert "needs 7 tablets across 1 medicine" in reply
+    assert "20 left. Enough." in reply
+    assert "Nothing to buy" in reply

@@ -24,6 +24,7 @@ from app.services.profile import age_from, get_care_profile_onboarding
 from app.services.reminders import list_reminder_times
 
 LOW_STOCK_DAYS = 7
+WEEK_DAYS = 7  # horizon for "how many tablets for the coming week"
 NEXT_MONTH_DAYS = 30  # horizon for the "next month's medicines" cost estimate
 RECENT_ACTIVITY_LIMIT = 10
 TAKEN = "taken"
@@ -93,6 +94,13 @@ def _active_medicines(
             for med in meds]
 
 
+def _days_to_take(med: Medicine, day: date, horizon: int) -> int:
+    """Days from `day` within `horizon` on which the medicine is still to be taken."""
+    if med.take_until is None:
+        return horizon
+    return max(0, min(horizon, (med.take_until - day).days + 1))
+
+
 def _next_month_estimate(active: list[tuple[Medicine, list[str]]], day: date) -> dict[str, Any]:
     """What to keep aside for the next NEXT_MONTH_DAYS days, starting on `day`.
 
@@ -103,9 +111,7 @@ def _next_month_estimate(active: list[tuple[Medicine, list[str]]], day: date) ->
     amount = Decimal("0")
     priced_count = unpriced_count = 0
     for med, slots in active:
-        days = NEXT_MONTH_DAYS
-        if med.take_until is not None:
-            days = max(0, min(NEXT_MONTH_DAYS, (med.take_until - day).days + 1))
+        days = _days_to_take(med, day, NEXT_MONTH_DAYS)
         needed = len(slots) * days
         to_buy = max(0, needed - (med.quantity_remaining or 0))
         cost = None
@@ -266,6 +272,8 @@ def build_family_dashboard(
             "quantity_remaining": med.quantity_remaining,
             "days_left": days_left,
             "low": days_left is not None and days_left <= LOW_STOCK_DAYS,
+            "doses_per_day": len(slots),
+            "needed_next_week": len(slots) * _days_to_take(med, day, WEEK_DAYS),
         })
 
     appointment = db.execute(

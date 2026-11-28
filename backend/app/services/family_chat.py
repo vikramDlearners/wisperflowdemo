@@ -119,6 +119,8 @@ def collect_facts(db: Session, user_id: str, family_id: str, texts: list[str]) -
                     "left": s["quantity_remaining"],
                     "days_left": s["days_left"],
                     "low": s["low"],
+                    "doses_per_day": s["doses_per_day"],
+                    "needed_next_7_days": s["needed_next_week"],
                 }
                 for s in dash["medicine_stock"]
             ]
@@ -213,6 +215,37 @@ def _stock(facts: dict) -> str:
     return "\n".join(lines)
 
 
+def _week_supply(facts: dict) -> str:
+    stock = [s for s in facts["stock"] if s["doses_per_day"]]
+    if not stock:
+        return f"{_name(facts)} has no daily medicines set, so nothing is needed for the coming week."
+    need = sum(s["needed_next_7_days"] for s in stock)
+    lines = [
+        f"For the next 7 days {_name(facts)} needs {_count(need, 'tablet')} "
+        f"across {_count(len(stock), 'medicine')}:"
+    ]
+    to_buy, unknown = [], []
+    for s in stock:
+        needed = s["needed_next_7_days"]
+        head = f"- {s['medicine']}: {s['doses_per_day']} a day, {needed} needed"
+        if s["left"] is None:
+            unknown.append(s["medicine"])
+            lines.append(f"{head}, amount left is not recorded")
+        elif s["left"] >= needed:
+            lines.append(f"{head}, {_qty(s['left'])} left. Enough.")
+        else:
+            short = needed - s["left"]
+            to_buy.append(f"{s['medicine']} ({_qty(short)})")
+            lines.append(f"{head}, {_qty(s['left'])} left. Short by {_qty(short)}.")
+    if to_buy:
+        lines.append(f"Buy before the week runs out: {', '.join(to_buy)}.")
+    elif not unknown:
+        lines.append("There is enough of every medicine for the week. Nothing to buy.")
+    if unknown:
+        lines.append(f"Count the tablets left for {', '.join(unknown)} to know if more are needed.")
+    return "\n".join(lines)
+
+
 def _medicine_list(facts: dict) -> str:
     stock = facts["stock"]
     if not stock:
@@ -296,6 +329,10 @@ def rule_reply(text: str, facts: dict[str, Any]) -> tuple[str, str | None]:
             return NO_ACCESS, None
         return _tasks(facts, _has(low, "my", "mine", "assigned to me")), "tasks.view"
     medicine = _has(low, "medicines?", "medications?", "meds", "tablets?", "pills?", "doses?")
+    supply = _has(low, "need(?:ed|s)?", "enough", "(?:next|this|coming|a) week", "weekly", "get", "buy", "last", "how many")
+    stock_words = _has(low, "refills?", "stock", "run(?:ning)? (?:out|low)", "ran out", "left")
+    if medicine and supply and not stock_words and not _has(low, "today", "taken", "took", "missed"):
+        return about_parent(_week_supply, "medicines.view")
     if _has(low, "refills?", "stock", "run(?:ning)? (?:out|low)", "ran out") or (medicine and _has(low, "left", "buy")):
         return about_parent(_stock, "medicines.view")
     today = _has(low, "today", "taken", "taking", "took", "missed")
