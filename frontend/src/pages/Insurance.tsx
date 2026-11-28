@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import "../insurance.css";
 import WorkspaceLayout from "../components/WorkspaceLayout";
 import {
@@ -150,6 +151,18 @@ export default function Insurance({ familyId }: { familyId: string }) {
   const draftRef = useRef<Draft | null>(null);
   draftRef.current = draft;
 
+  // Insurance papers attached in the chat open the Add policy form, filled from the document.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const handed = useRef<File | null>(null);
+  useEffect(() => {
+    const file = (location.state as { file?: unknown } | null)?.file;
+    if (!(file instanceof File)) return;
+    handed.current = file;
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -197,6 +210,19 @@ export default function Insurance({ familyId }: { familyId: string }) {
   const yearly = policies.reduce((sum, p) => sum + yearlyPremium(p), 0);
 
   const replace = (p: InsuranceOut) => setPolicies((list) => list.map((x) => (x.id === p.id ? p : x)));
+
+  useEffect(() => {
+    if (loading || !handed.current) return;
+    if (!draft) {
+      if (canEdit) setDraft({ ...EMPTY, care_profile_id: parents.length === 1 ? parents[0].id : "" });
+      else handed.current = null;
+      return;
+    }
+    const file = handed.current;
+    handed.current = null;
+    void pickDocument(file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, draft]);
 
   /** A document was picked in the form: keep it for upload and fill in what can be read from it. */
   async function pickDocument(file: File | undefined) {

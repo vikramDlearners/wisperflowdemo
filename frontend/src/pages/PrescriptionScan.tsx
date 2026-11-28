@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import TimeSelect from "../components/TimeSelect";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import "../medicines.css";
 import "../prescription-scan.css";
 import WorkspaceLayout from "../components/WorkspaceLayout";
@@ -142,6 +142,17 @@ export default function PrescriptionScan({ familyId }: PrescriptionScanProps) {
     // Resume only on first load / family change, not on our own URL updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [familyId]);
+
+  // A photo attached in the chat and filed as a prescription arrives here, ready to read.
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const handed = (location.state as { file?: unknown } | null)?.file;
+    if (!(handed instanceof File)) return;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    pickFile(handed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
 
   useEffect(() => {
     if (!file) {

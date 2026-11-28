@@ -147,3 +147,59 @@
   .fc-composer { padding: 0 12px 10px; }
   .fc-welcome h1 { font-size: 1.35rem; }
 }
+
+/* Attaching a PDF or photo: the paperclip, then "What is this file?" above the box. */
+.fc-box .fc-attach-btn { background: none; color: var(--pp-muted); font-size: 1.15rem; }
+.fc-box .fc-attach-btn:hover { background: #eef3f5; }
+.fc-attach {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid #cbd5dc;
+  border-radius: 16px;
+  background: #fff;
+}
+.fc-composer .fc-attach p { margin: 0; text-align: left; font-size: 0.92rem; color: var(--pp-ink); }
+.fc-attach-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fc-attach-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.fc-attach-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef3f5;
+  color: var(--pp-ink);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.fc-composer .fc-attach .fc-attach-ask { margin: 10px 0 8px; font-weight: 600; }
+.fc-attach-who { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.9rem; }
+.fc-attach-who select { padding: 6px 8px; border: 1px solid #cbd5dc; border-radius: 8px; font: inherit; }
+.fc-attach-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fc-attach-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dbe3e8;
+  border-radius: 12px;
+  background: #f8fafb;
+  color: var(--pp-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fc-attach-choice:hover:not(:disabled) { border-color: var(--pp-teal); background: #f0f8f6; }
+.fc-attach-choice:disabled { opacity: 0.5; cursor: default; }
+.fc-attach-choice > span:first-child { font-size: 1.3rem; line-height: 1.2; }
+.fc-attach-choice strong { display: block; font-size: 0.95rem; }
+.fc-attach-choice small { display: block; margin-top: 2px; color: var(--pp-muted); font-size: 0.8rem; }
+.fc-composer .fc-attach .fc-attach-note { margin-top: 8px; color: var(--pp-muted); }
+.fc-composer .fc-attach .fc-attach-note.is-bad,
+.fc-composer .fc-attach-error { color: #b42318; }
+.fc-composer .fc-attach-error { margin: 0 0 8px; text-align: left; }
+.fc-attach-done { margin-top: 8px; }
+.fc-attach-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+@media (max-width: 600px) {
+  .fc-attach-choices { grid-template-columns: minmax(0, 1fr); }
+}

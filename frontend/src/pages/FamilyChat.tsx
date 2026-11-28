@@ -10,6 +10,7 @@ import {
   type FamilyChatTurn,
   type MonthlyAnalysis,
 } from "../api";
+import ChatAttach, { ATTACH_ACCEPT, attachProblem } from "../components/ChatAttach";
 import MonthlyAnalysisCard from "../components/MonthlyAnalysisCard";
 import WorkspaceLayout from "../components/WorkspaceLayout";
 import { DESTINATIONS, isAskKey, matchAsk, type AskKey } from "../lib/askHelp";
@@ -89,6 +90,10 @@ export default function FamilyChat({ familyId }: { familyId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attached, setAttached] = useState<File | null>(null);
+  const [attachKey, setAttachKey] = useState(0);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [opening, setOpening] = useState(false);
   const [userFailed, setUserFailed] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -396,7 +401,37 @@ export default function FamilyChat({ familyId }: { familyId: string }) {
             }}
           >
             {userFailed && <p role="alert">Could not load your account. Reload the page to try again.</p>}
+            {attached && <ChatAttach key={attachKey} familyId={familyId} file={attached} onClose={() => setAttached(null)} />}
+            {attachError && (
+              <p className="fc-attach-error" role="alert">
+                {attachError}
+              </p>
+            )}
             <div className="fc-box">
+              <input
+                ref={fileRef}
+                type="file"
+                accept={ATTACH_ACCEPT}
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  const problem = attachProblem(f);
+                  setAttachError(problem);
+                  setAttached(problem ? null : f);
+                  if (!problem) setAttachKey((k) => k + 1);
+                }}
+              />
+              <button
+                type="button"
+                className="fc-attach-btn"
+                aria-label="Attach a PDF or photo"
+                title="Attach a PDF or photo"
+                onClick={() => fileRef.current?.click()}
+              >
+                📎
+              </button>
               <textarea
                 ref={inputRef}
                 rows={1}
