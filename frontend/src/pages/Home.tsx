@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "../landing.css";
 import { Link } from "react-router-dom";
+import CareCircleScene from "./CareCircleScene";
 
 // Public product landing page. Sign-up / log-in lives at /start.
 
@@ -291,6 +292,18 @@ export default function Home() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Interactive 3D story */}
+        <section className="lp-scene-section" aria-label="See how CareCircle works">
+          <div className="lp-wrap">
+            <h2 className="lp-h2 lp-scene-h2">One voice, one circle</h2>
+            <p className="lp-sub lp-scene-subtitle">
+              Your parent speaks, and their family gathers around what matters. Switch between the
+              worry of today and the calm of CareCircle, and drag to look around.
+            </p>
+          </div>
+          <CareCircleScene />
         </section>
 
         {/* Problem */}

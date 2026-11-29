@@ -608,6 +608,172 @@ html:has(.lp) {
   }
 }
 
+/* Interactive 3D story (pages/CareCircleScene.tsx). A dark immersive band. */
+.lp-scene-section {
+  padding: 72px 0 80px;
+  background: radial-gradient(130% 110% at 50% 0%, #0f2420 0%, #0c1a17 42%, #07110f 100%);
+  color: #eaf5f1;
+}
+.lp-scene-h2 {
+  color: #eaf5f1;
+}
+.lp-scene-subtitle {
+  color: #a7c4bc;
+}
+.lp-scene {
+  max-width: 1160px;
+  margin: 28px auto 0;
+  padding: 0 24px;
+}
+.lp-scene-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(440px, 64vh, 620px);
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(120, 210, 190, 0.22);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(120% 100% at 50% 0%, #0f2420 0%, #0c1a17 45%, #07110f 100%);
+}
+.lp-scene-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.lp-scene-card {
+  position: absolute;
+  left: 20px;
+  bottom: 78px;
+  max-width: min(360px, 76%);
+  background: rgba(8, 20, 18, 0.72);
+  border: 1px solid rgba(120, 210, 190, 0.22);
+  border-radius: 16px;
+  padding: 14px 16px;
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.4);
+}
+.lp-scene-tag {
+  display: inline-block;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  margin-bottom: 9px;
+}
+.lp-scene-tag-problem {
+  color: #ffd2ce;
+  background: rgba(255, 142, 134, 0.14);
+  border: 1px solid rgba(255, 142, 134, 0.35);
+}
+.lp-scene-tag-solution {
+  color: #bff0e4;
+  background: rgba(63, 211, 186, 0.14);
+  border: 1px solid rgba(63, 211, 186, 0.35);
+}
+.lp-scene-card h3 {
+  margin: 0 0 6px;
+  font-size: 1.02rem;
+  font-weight: 620;
+  color: #eaf5f1;
+}
+.lp-scene-card p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #a7c4bc;
+}
+.lp-scene-card ul {
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+.lp-scene-card li {
+  font-size: 0.8rem;
+  color: #eaf5f1;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.35;
+}
+.lp-scene-card li i {
+  font-style: normal;
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.lp-scene-hint {
+  position: absolute;
+  right: 18px;
+  bottom: 84px;
+  margin: 0;
+  font-size: 0.72rem;
+  color: #a7c4bc;
+  text-align: right;
+  opacity: 0.75;
+  max-width: 40%;
+}
+.lp-scene-switch {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(8, 20, 18, 0.72);
+  border: 1px solid rgba(120, 210, 190, 0.22);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
+}
+.lp-scene-switch-btn {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.82rem;
+  color: #a7c4bc;
+  background: transparent;
+  border-radius: 999px;
+  padding: 9px 16px;
+  transition: color 0.25s, background 0.25s;
+  white-space: nowrap;
+}
+.lp-scene-switch-btn[aria-pressed="true"].problem {
+  color: #2a120f;
+  background: #ff8e86;
+}
+.lp-scene-switch-btn[aria-pressed="true"].solution {
+  color: #06201b;
+  background: #3fd3ba;
+}
+.lp-scene-switch-btn:focus-visible {
+  outline: 3px solid var(--lp-warm);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .lp-scene-hint {
+    display: none;
+  }
+  .lp-scene-card {
+    left: 12px;
+    right: 12px;
+    bottom: 70px;
+    max-width: none;
+  }
+  .lp-scene-card ul {
+    display: none;
+  }
+}
+
 /* Logo emblem next to the CareCircle name. */
 .lp-logo-img {
   width: 40px;
