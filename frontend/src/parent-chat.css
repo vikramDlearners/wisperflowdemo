@@ -216,6 +216,15 @@
 .pc-portal-btn:hover {
   background: var(--pc-teal-dark);
 }
+.pc-sos-btn {
+  border-color: var(--pc-red);
+  background: var(--pc-red);
+  color: #fff;
+}
+.pc-sos-btn:focus-visible {
+  outline: 3px solid #1b2b28;
+  outline-offset: 2px;
+}
 .pc-help-btn[aria-expanded="true"] {
   background: var(--pc-teal);
   color: #fff;

@@ -906,6 +906,19 @@ export default function ParentChat() {
           {load.kind === "ready" && (
             <button
               type="button"
+              className="pc-help-btn pc-sos-btn"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setHelpOpen(false);
+                setEmergency("ask");
+              }}
+            >
+              <span aria-hidden="true">🚨</span> {t.emergency}
+            </button>
+          )}
+          {load.kind === "ready" && (
+            <button
+              type="button"
               className="pc-help-btn"
               aria-expanded={helpOpen}
               aria-controls="pc-help-panel"

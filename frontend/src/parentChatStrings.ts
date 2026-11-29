@@ -13,6 +13,8 @@ export interface ParentStrings {
   typeYourAnswer: string;
   send: string;
   help: string;
+  /** Red header button that opens the "Is this an emergency?" check. */
+  emergency: string;
   callFamily: string;
   askFamilyAddPhone: string;
   listening: string;
@@ -98,6 +100,7 @@ const en: ParentStrings = {
   typeYourAnswer: "Type your answer or use Wispr Flow to speak out your answer",
   send: "Send",
   help: "Help",
+  emergency: "Emergency",
   callFamily: "Call family",
   askFamilyAddPhone: "Ask your family to add a phone number",
   listening: "Listening…",
@@ -156,6 +159,7 @@ const hi: ParentStrings = {
   typeYourAnswer: "अपना जवाब लिखें या Wispr Flow से बोलकर बताएँ",
   send: "भेजें",
   help: "मदद",
+  emergency: "आपातकाल",
   callFamily: "परिवार को फ़ोन करें",
   askFamilyAddPhone: "अपने परिवार से फ़ोन नंबर जोड़ने को कहें",
   listening: "सुन रहे हैं…",
@@ -214,6 +218,7 @@ const ta: ParentStrings = {
   typeYourAnswer: "உங்கள் பதிலை தட்டச்சு செய்யவும் அல்லது Wispr Flow மூலம் பேசிச் சொல்லவும்",
   send: "அனுப்பு",
   help: "உதவி",
+  emergency: "அவசரம்",
   callFamily: "குடும்பத்தை அழைக்கவும்",
   askFamilyAddPhone: "தொலைபேசி எண்ணைச் சேர்க்க உங்கள் குடும்பத்திடம் கேளுங்கள்",
   listening: "கேட்கிறோம்…",
@@ -272,6 +277,7 @@ const te: ParentStrings = {
   typeYourAnswer: "మీ సమాధానం టైప్ చేయండి లేదా Wispr Flow తో మాట్లాడి చెప్పండి",
   send: "పంపండి",
   help: "సహాయం",
+  emergency: "అత్యవసరం",
   callFamily: "కుటుంబానికి కాల్ చేయండి",
   askFamilyAddPhone: "ఫోన్ నంబర్ జోడించమని మీ కుటుంబాన్ని అడగండి",
   listening: "వింటున్నాము…",
@@ -330,6 +336,7 @@ const ml: ParentStrings = {
   typeYourAnswer: "നിങ്ങളുടെ മറുപടി ടൈപ്പ് ചെയ്യുക അല്ലെങ്കിൽ Wispr Flow ഉപയോഗിച്ച് പറയുക",
   send: "അയയ്ക്കുക",
   help: "സഹായം",
+  emergency: "അടിയന്തരം",
   callFamily: "കുടുംബത്തെ വിളിക്കുക",
   askFamilyAddPhone: "ഫോൺ നമ്പർ ചേർക്കാൻ കുടുംബത്തോട് പറയുക",
   listening: "കേൾക്കുന്നു…",
@@ -388,6 +395,7 @@ const kn: ParentStrings = {
   typeYourAnswer: "ನಿಮ್ಮ ಉತ್ತರವನ್ನು ಟೈಪ್ ಮಾಡಿ ಅಥವಾ Wispr Flow ಬಳಸಿ ಮಾತನಾಡಿ ಹೇಳಿ",
   send: "ಕಳುಹಿಸಿ",
   help: "ಸಹಾಯ",
+  emergency: "ತುರ್ತು",
   callFamily: "ಕುಟುಂಬಕ್ಕೆ ಕರೆ ಮಾಡಿ",
   askFamilyAddPhone: "ಫೋನ್ ಸಂಖ್ಯೆ ಸೇರಿಸಲು ನಿಮ್ಮ ಕುಟುಂಬವನ್ನು ಕೇಳಿ",
   listening: "ಕೇಳುತ್ತಿದ್ದೇವೆ…",
