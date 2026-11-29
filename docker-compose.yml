@@ -1,0 +1,45 @@
+# Start everything with:  docker compose up --build
+# Then open http://localhost:3000
+#
+# No .env file or API keys are needed. Copy .env.example to .env only to add optional keys
+# (Gemini for AI answers, ElevenLabs for voice). Without them those features say they are not set up.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: carecircle
+      POSTGRES_PASSWORD: carecircle
+      POSTGRES_DB: carecircle
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carecircle -d carecircle"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://carecircle:carecircle@db:5432/carecircle
+      SECRET_KEY: ${SECRET_KEY:-local-demo-secret-change-me}
+      LOGIN_LINK_BASE_URL: http://localhost:3000/auth/verify
+      PARENT_INVITE_BASE_URL: http://localhost:3000/parent/accept-invite
+      # Demo login: the one-time code is always 123456 (no email server needed).
+      DEV_FIXED_OTP: ${DEV_FIXED_OTP:-123456}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  db-data:

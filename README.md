@@ -2,6 +2,20 @@
 
 CareCircle helps a family look after an elderly parent together, even when they live in different cities. The parent gets a simple app they can talk to in their own language. The rest of the family gets one shared place to see how the parent is doing and to split the work of caring for them.
 
+## Run it
+
+You need Docker. From the project folder:
+
+```
+docker compose up --build
+```
+
+Then open http://localhost:3000. The first start takes a few minutes while the images build.
+
+- No `.env` file or API keys are needed. To log in, enter any email and the code `123456`.
+- AI answers (Gemini) and the parent's voice (ElevenLabs) need keys. Without them, those features say they are not set up. To add keys, copy `.env.example` to `.env` and fill them in.
+- Data is kept in a Docker volume. `docker compose down -v` deletes it.
+
 ## What CareCircle does
 
 ### For the parent
