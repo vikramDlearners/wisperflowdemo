@@ -1,6 +1,6 @@
 """Appointments for a care recipient. The family is never in the URL: it is taken from the care profile (list) or from the appointment (get, update, delete), and membership is checked against that family with require()."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -132,12 +132,27 @@ def create_appointment(
     )
     db.add(appointment)
     db.flush()
+    _note_health(db, actor_id, appointment, appointment.notes, appointment.doctor_notes)
     log_activity(
         db, family_id, actor_id, "appointment.created", "appointment", appointment.id,
         {"scheduled_date": scheduled_date.isoformat()},
     )
     db.commit()
     return appointment
+
+
+def _note_health(db: Session, actor_id: str, appointment: Appointment, *texts: str | None) -> None:
+    """Keep what the appointment's notes say about health ("Doctor said BP is high") on the parent's profile."""
+    text = "\n".join(t.strip() for t in texts if t and t.strip())
+    if not text:
+        return
+    from app.services import health_notes  # health_notes imports doses, which leads back here
+
+    profile = db.get(CareProfile, appointment.care_profile_id)
+    health_notes.note_text(
+        db, profile, text, "appointment", f"Appointment with {appointment.provider}: {text}", actor_id,
+        datetime.now(timezone.utc),
+    )
 
 
 def get_appointment(db: Session, actor_id: str, appointment_id: str) -> Appointment:
@@ -173,6 +188,8 @@ def update_appointment(
         appointment.fee = changes["fee"]
     if "doctor_notes" in changes:
         appointment.doctor_notes = _clean(changes["doctor_notes"]) or None
+    if "notes" in changes or "doctor_notes" in changes or "care_recipient_id" in changes:
+        _note_health(db, actor_id, appointment, appointment.notes, appointment.doctor_notes)
     log_activity(
         db, appointment.family_id, actor_id, "appointment.updated", "appointment", appointment.id,
         {"fields": sorted(changes)},

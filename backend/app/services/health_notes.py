@@ -2,7 +2,9 @@
 advice that respects them.
 
 `read_notes(text)` finds what a message says about health ("My BP is high now", "sugar 180 today",
-"I'm allergic to peanuts"). `save_found` stores it, once per allergy or condition and every reading.
+"I'm allergic to peanuts"). `save_found` stores it, once per allergy or condition and every reading, and
+writes each new condition and allergy onto the parent profile (deficiencies, allergies and a dated line in
+notes) so the family sees it there. `note_text` does both for a report or an appointment's notes.
 `health_summary` merges these notes with what the family wrote on the parent profile, and `food_ideas` /
 `can_eat` answer food questions from it: never a food the parent is allergic to, and suited to their
 conditions. Staging and commits follow the other services: the caller commits.
@@ -10,7 +12,8 @@ conditions. Staging and commits follow the other services: the caller commits.
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -54,7 +57,12 @@ _NORMAL_WORDS = ("normal", "fine", "okay", "ok", "under control", "controlled", 
 _NOT_HIGH = re.compile(r"\bnot\s+(?:high|low|up)\b")
 _HAVE_CUES = re.compile(
     r"\b(?:i have|i've got|i have got|i got|have got|diagnosed|suffering|suffer|problem|issue|patient|"
-    r"deficien\w*|doctor said|doctor says|told me|i am diabetic|i'm diabetic)\b"
+    r"deficien\w*|doctor said|doctor says|doctor told|told me|i am diabetic|i'm diabetic|"
+    # how reports and doctors write it: "K/C/O DM, HTN", "Diagnosis: hypertension", "h/o diabetes"
+    r"known case|k/c/o|history of|h/o|diagnosis|impression|on treatment for|"
+    r"(?:she|he|they|amma|appa|mother|father|mom|mum|dad) (?:has|have|is having|had))\b"
+    # "Sugar is there", "BP is there for 5 years", but not "Is there sugar in this?"
+    r"|\b(?:is|are) there(?:\s+(?:for|since)\b|\s*$)"
     r"|எனக்கு|பிரச்சனை|मुझे|समस्या|बीमारी|నాకు|സമസ്യ|എനിക്ക്|ನನಗೆ"
 )
 _DIAGNOSED = re.compile(r"\bdiagnosed (?:with|as having)\s+([a-z][a-z \-']{2,60})")
@@ -94,7 +102,8 @@ def _level(clause: str) -> str | None:
 
 
 # Everyday words for sugar and BP that the profile keywords in care_notes do not have.
-_SPOKEN = {"tip_sugar": ("சுகர்", "शक्कर", "sugar level"), "tip_bp": ("pressure", "பிரஷர்", "प्रेशर", "ప్రెషర్")}
+_SPOKEN = {"tip_sugar": ("சுகர்", "शक्कर", "sugar level", "dm", "t2dm"),
+           "tip_bp": ("pressure", "பிரஷர்", "प्रेशर", "ప్రెషర్", "htn", "hypertensive")}
 _GROUP_WORDS = {key: words + _SPOKEN.get(key, ()) for key, words in _CONDITIONS.items()}
 
 
@@ -160,9 +169,11 @@ def _conditions(clause: str, readings: list[Found]) -> list[Found]:
         reading_label = {"tip_bp": BP, "tip_sugar": SUGAR}.get(group)
         # Low sugar on its own is a reading, not diabetes.
         out_of_range = reading_label in levels and not (group == "tip_sugar" and levels[reading_label] == LOW)
-        if group in _NEEDS_CUE and not cue:
+        # "Low vitamin D" on a report is the deficiency itself; low sugar is not diabetes.
+        low = group in _NEEDS_CUE and _has(clause, "low")
+        if group in _NEEDS_CUE and not (cue or low):
             continue
-        if not (cue or out_of_range or group == "tip_sugar" and re.search(r"\bdiabet", clause)):
+        if not (cue or low or out_of_range or group == "tip_sugar" and re.search(r"\bdiabet", clause)):
             continue
         detail = levels.get(reading_label) if reading_label else None
         found.append(Found(CONDITION, CONDITION_NAMES[group], detail))
@@ -229,8 +240,10 @@ def save_found(
     user_id: str | None, now: datetime,
 ) -> list[HealthNote]:
     """Stage new notes: every reading, and allergies and conditions not on the list yet (a condition's
-    detail is updated). Returns the rows staged or changed."""
+    detail is updated). New allergies and conditions are also written onto the parent profile. Returns the
+    rows staged or changed."""
     saved: list[HealthNote] = []
+    added: list[HealthNote] = []
     existing = active_notes(db, profile.id)
     for f in found:
         if f.kind != READING:
@@ -248,7 +261,56 @@ def save_found(
         db.add(row)
         existing.append(row)
         saved.append(row)
+        if row.kind != READING:
+            added.append(row)
+    _copy_to_profile(db, profile, added, source, now)
     return saved
+
+
+def note_text(
+    db: Session, profile: CareProfile, text: str | None, source: str, source_text: str | None,
+    user_id: str | None, now: datetime,
+) -> list[HealthNote]:
+    """Read a report's or an appointment's words and keep what they say about health."""
+    found = read_notes(text or "")
+    return save_found(db, profile, found, source, source_text or text, user_id, now) if found else []
+
+
+_PROFILE_LIMIT = 500  # ProfileIn's max_length for deficiencies and notes
+_SOURCE_WORDS = {"chat": "chat", "upload": "an upload", "family": "the family", "report": "a report",
+                 "appointment": "an appointment"}
+
+
+def _already_listed(items: list[str], label: str) -> bool:
+    groups = set(_groups_in(label.lower()))
+    return any(_same_label(item, label) or groups & set(_groups_in(item.lower())) for item in items)
+
+
+def _with_item(text: str | None, label: str, limit: int | None) -> str | None:
+    items = _split_items(text)
+    if _already_listed(items, label):
+        return text
+    joined = ", ".join([*items, label]) if items else label
+    return joined if limit is None or len(joined) <= limit else text
+
+
+def _copy_to_profile(db: Session, profile: CareProfile, rows: list[HealthNote], source: str, now: datetime) -> None:
+    if not rows:
+        return
+    from app.services.profile import get_care_profile_onboarding
+
+    fields = get_care_profile_onboarding(db, profile, create=True)
+    for row in rows:
+        if row.kind == CONDITION:
+            fields.deficiencies = _with_item(fields.deficiencies, row.label, _PROFILE_LIMIT)
+        else:
+            fields.allergies = _with_item(fields.allergies, row.label, None)
+    day = (now if now.tzinfo else now.replace(tzinfo=timezone.utc)).astimezone(
+        ZoneInfo(profile.timezone or "Asia/Kolkata"))
+    line = f"{day:%d %b %Y}, from {_SOURCE_WORDS.get(source, source)}: {'; '.join(describe(r) for r in rows)}."
+    notes = "\n".join(filter(None, ((fields.notes or "").rstrip(), line)))
+    if len(notes) <= _PROFILE_LIMIT:
+        fields.notes = notes
 
 
 def describe(note: HealthNote, profile: CareProfile | None = None) -> str:

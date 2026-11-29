@@ -24,6 +24,7 @@ from app.core.config import settings
 from app.models.care_circle import MedicalDocument, MedicalShareLink
 from app.models.care_profile import CareProfile
 from app.services.activity import log_activity
+from app.services import health_notes
 from app.services.care_circle import _profile_in, card
 from app.services.errors import LinkGone, NotFound
 from app.services.insurance_document import check_file
@@ -92,6 +93,7 @@ def add_document(db: Session, actor_id: str, family_id: str, care_profile_id: st
     )
     db.add(doc)
     db.flush()
+    health_notes.note_text(db, profile, words, "report", f"{doc.title}: {words or ''}", actor_id, now)
     log_activity(db, family_id, actor_id, "medical_file.added", "medical_document", doc.id, {"kind": kind})
     db.commit()
     return doc

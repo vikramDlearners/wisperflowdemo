@@ -15,7 +15,7 @@ from app.core.db import Base
 
 ALLERGY, CONDITION, READING = "allergy", "condition", "reading"
 KINDS = (ALLERGY, CONDITION, READING)
-SOURCES = ("chat", "upload", "family")
+SOURCES = ("chat", "upload", "family", "report", "appointment")
 
 
 def _new_id() -> str:

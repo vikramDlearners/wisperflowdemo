@@ -237,7 +237,13 @@ export default function HealthNotes({ familyId }: { familyId: string }) {
   );
 }
 
-const SOURCE_LABELS: Record<string, string> = { chat: "Chat", upload: "Upload", family: "Family" };
+const SOURCE_LABELS: Record<string, string> = {
+  chat: "Chat",
+  upload: "Upload",
+  family: "Family",
+  report: "Report",
+  appointment: "Appointment",
+};
 
 function NoteChips({
   notes,
