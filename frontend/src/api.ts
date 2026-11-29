@@ -249,6 +249,8 @@ export interface TaskOut {
   priority: string;
   assigned_to_user_id: string | null;
   created_by_user_id: string;
+  /** Photos on the task (the parent's chat photo, or ones added through a task link), oldest first. */
+  image_ids: string[];
 }
 
 export interface NotificationOut {

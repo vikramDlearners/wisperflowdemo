@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -55,3 +55,6 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     # Position in the check-in's conversation (1, 2, 3, ...): the display order on every database.
     seq: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The photo the parent sent with this line ("Check a medicine"), so a task made from the chat can show it.
+    image_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    image_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)

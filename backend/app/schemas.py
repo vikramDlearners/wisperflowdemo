@@ -444,6 +444,8 @@ class TaskOut(BaseModel):
     priority: str
     assigned_to_user_id: str | None
     created_by_user_id: str
+    # Photos on the task (from the parent's chat, or added through a task link), oldest first.
+    image_ids: list[str] = []
 
 
 class TaskShareLinkOut(BaseModel):

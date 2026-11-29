@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.membership import FamilyMember
 from app.models.task import Task
+from app.models.task_link import TaskImage
 from app.services.activity import log_activity
 from app.services.errors import NotFound
 from app.services.notifications import notify
@@ -157,3 +158,26 @@ def _task_in_family(db: Session, family_id: str, task_id: str) -> Task:
     if task is None or task.family_id != family_id:
         raise NotFound("Task not found")
     return task
+
+
+def image_ids(db: Session, task_ids: list[str]) -> dict[str, list[str]]:
+    """The photo ids of each task, oldest first, in one query."""
+    out: dict[str, list[str]] = {tid: [] for tid in task_ids}
+    if task_ids:
+        rows = db.execute(
+            select(TaskImage.task_id, TaskImage.id)
+            .where(TaskImage.task_id.in_(task_ids))
+            .order_by(TaskImage.created_at, TaskImage.id)
+        ).all()
+        for task_id, image_id in rows:
+            out[task_id].append(image_id)
+    return out
+
+
+def get_image(db: Session, actor_id: str, family_id: str, task_id: str, image_id: str) -> TaskImage:
+    require(db, actor_id, family_id, "tasks.view")
+    _task_in_family(db, family_id, task_id)
+    image = db.get(TaskImage, image_id)
+    if image is None or image.task_id != task_id:
+        raise NotFound("Photo not found")
+    return image

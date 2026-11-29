@@ -4,7 +4,8 @@ A part is the messages since the last summary of that day's check-in. It counts 
 is done and quiet for a minute, or quiet for half an hour whatever step it stopped at. Gemini writes the
 summary and picks the important points; without Gemini (no key, or a failure) a simple summary is saved and an
 urgent day becomes a task. Each important point becomes an OPEN task for every caretaker (Caregiver role) and
-manager (Family manager role) of the family, who are notified.
+manager (Family manager role) of the family, who are notified. Photos the parent sent in that part go
+on each task.
 """
 
 import logging
@@ -19,6 +20,7 @@ from app.models.checkin import ChatMessage, HealthCheckin
 from app.models.conversation_summary import ConversationSummary
 from app.models.membership import FamilyMember
 from app.models.task import Task
+from app.models.task_link import TaskImage
 from app.models.user import User
 from app.services import understanding
 from app.services.activity import log_activity
@@ -33,6 +35,7 @@ QUIET_ANY_STEP = timedelta(minutes=30)
 LOOK_BACK = timedelta(days=2)
 TASK_ROLES = ("Caregiver", "Family manager")
 MAX_TASKS = 3
+MAX_PHOTOS = 5  # photos the parent sent in this part of the chat, copied onto each task
 TITLE_MAX, DETAIL_MAX = 200, 1000
 
 
@@ -137,7 +140,9 @@ def _assignees(db: Session, checkin: HealthCheckin) -> list[User]:
     return users
 
 
-def _create_tasks(db: Session, checkin: HealthCheckin, important: list[dict]) -> int:
+def _create_tasks(db: Session, checkin: HealthCheckin, important: list[dict], messages: list[ChatMessage]) -> int:
+    photos = [(m.image_data, m.image_content_type) for m in messages
+              if m.sender == "parent" and m.image_content_type][-MAX_PHOTOS:]
     created = 0
     for user in _assignees(db, checkin):
         for item in important:
@@ -154,6 +159,8 @@ def _create_tasks(db: Session, checkin: HealthCheckin, important: list[dict]) ->
             )
             db.add(task)
             db.flush()
+            for data, content_type in photos:
+                db.add(TaskImage(task_id=task.id, content_type=content_type, size_bytes=len(data), data=data))
             log_activity(db, checkin.family_id, checkin.parent_user_id, "task.created", "task", task.id,
                          {"title": task.title, "source": "chat_summary"})
             notify(db, user.id, "task.assigned", checkin.family_id, {"task_id": task.id, "title": task.title})
@@ -176,7 +183,7 @@ def _summarise(db: Session, checkin: HealthCheckin, messages: list[ChatMessage],
         from_seq=messages[0].seq, to_seq=messages[-1].seq, summary=summary, important=important,
         source=source, created_at=now,
     ))
-    _create_tasks(db, checkin, important)
+    _create_tasks(db, checkin, important, messages)
     db.commit()
 
 

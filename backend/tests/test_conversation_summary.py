@@ -154,3 +154,33 @@ def test_gemini_answer_is_cleaned(db_session, world, gemini):
     assert len(titles) == 3  # at most three tasks per conversation part
     assert all(len(t) <= 200 for t in titles)
     assert {t.priority for t in _tasks(db_session)} <= {"normal", "high"}
+
+
+def test_photo_the_parent_sent_shows_on_the_task(client, db_session, world, gemini, monkeypatch):
+    from app.models.task_link import TaskImage
+    from tests.test_parent_invites import _auth
+
+    photo = b"\xff\xd8\xff\xe0" + b"pill" * 8
+    monkeypatch.setattr(engine, "ask_gemini_image", lambda prompt, image, mime: {"name_seen": None})
+    engine.start_or_resume(db_session, world["ctx"], NOW)
+    engine.handle_medicine_photo(db_session, world["ctx"], photo, "image/jpeg", NOW)
+    engine.handle_parent_text(db_session, world["ctx"], "my knee hurts", NOW)
+    engine.handle_parent_text(db_session, world["ctx"], "yes", NOW)
+    svc.summarise_conversations(db_session, LATER)
+
+    tasks = _tasks(db_session)
+    assert tasks
+    for task in tasks:
+        [image] = db_session.execute(select(TaskImage).where(TaskImage.task_id == task.id)).scalars().all()
+        assert (image.data, image.content_type) == (photo, "image/jpeg")
+
+    family_id = world["profile"].family_id
+    headers = _auth(db_session, world["manager"])
+    listed = client.get(f"/api/families/{family_id}/tasks", headers=headers).json()
+    mine = next(t for t in listed if t["assigned_to_user_id"] == world["manager"].id)
+    [image_id] = mine["image_ids"]
+    r = client.get(f"/api/families/{family_id}/tasks/{mine['id']}/images/{image_id}", headers=headers)
+    assert r.status_code == 200 and r.content == photo
+    other = next(t for t in listed if t["id"] != mine["id"])
+    wrong = client.get(f"/api/families/{family_id}/tasks/{other['id']}/images/{image_id}", headers=headers)
+    assert wrong.status_code == 404

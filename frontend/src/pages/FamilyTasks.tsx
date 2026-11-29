@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ApiError, auth, families, members, taskLinks, tasks } from "../api";
+import { ApiError, auth, families, fetchAuthedBlob, members, taskLinks, tasks } from "../api";
 import type { MemberOut, TaskOut } from "../api";
 import WorkspaceLayout from "../components/WorkspaceLayout";
 import "../tasks.css";
@@ -477,6 +477,7 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
           <div className="tasks-card__main">
             <strong className="tasks-card__title">{task.title}</strong>
             {task.description && <p className="tasks-card__desc">{task.description}</p>}
+            {task.image_ids.length > 0 && <TaskPhotos familyId={familyId} task={task} />}
           </div>
           {!done && priority !== "normal" && (
             <span className={`tasks-pill tasks-pill--${priority}`}>{priority === "high" ? "High" : "Low"}</span>
@@ -950,5 +951,45 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
         )}
       </section>
     </WorkspaceLayout>
+  );
+}
+
+/** The task's photos as thumbnails; each opens full size in a new tab. They need the sign-in header, so
+ * they load as blob URLs, freed when the card goes. */
+function TaskPhotos({ familyId, task }: { familyId: string; task: TaskOut }) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const key = task.image_ids.join(",");
+
+  useEffect(() => {
+    let alive = true;
+    const made: string[] = [];
+    for (const id of task.image_ids) {
+      void fetchAuthedBlob(`/api/families/${familyId}/tasks/${task.id}/images/${id}`).then((url) => {
+        if (!url) return;
+        if (!alive) return URL.revokeObjectURL(url);
+        made.push(url);
+        setUrls((prev) => ({ ...prev, [id]: url }));
+      });
+    }
+    return () => {
+      alive = false;
+      made.forEach((url) => URL.revokeObjectURL(url));
+      setUrls({});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- key stands for the id list
+  }, [familyId, task.id, key]);
+
+  return (
+    <div className="tasks-photos">
+      {task.image_ids.map((id, i) =>
+        urls[id] ? (
+          <a key={id} href={urls[id]} target="_blank" rel="noreferrer" className="tasks-photo">
+            <img src={urls[id]} alt={`Photo ${i + 1} for “${task.title}”`} />
+          </a>
+        ) : (
+          <span key={id} className="tasks-photo is-loading" aria-hidden="true" />
+        ),
+      )}
+    </div>
   );
 }

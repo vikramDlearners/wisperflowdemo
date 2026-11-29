@@ -1,4 +1,4 @@
-"""Family tasks. Viewing needs tasks.view; creating and editing need tasks.create; assigning needs tasks.assign; completing and status updates need tasks.update_own; deleting needs tasks.assign."""
+"""Family tasks. Viewing a task or its photos needs tasks.view; creating and editing need tasks.create; assigning needs tasks.assign; completing and status updates need tasks.update_own; deleting needs tasks.assign."""
 
 from datetime import date
 
@@ -18,7 +18,7 @@ from app.services.task_text import parse_task_text
 router = APIRouter(prefix="/api/families/{family_id}/tasks", tags=["tasks"])
 
 
-def _out(task: Task) -> TaskOut:
+def _out(task: Task, image_ids: list[str] | None = None) -> TaskOut:
     return TaskOut(
         id=task.id,
         title=task.title,
@@ -28,12 +28,19 @@ def _out(task: Task) -> TaskOut:
         priority=task.priority,
         assigned_to_user_id=task.assigned_to_user_id,
         created_by_user_id=task.created_by_user_id,
+        image_ids=image_ids or [],
     )
+
+
+def _one(db: Session, task: Task) -> TaskOut:
+    return _out(task, svc.image_ids(db, [task.id])[task.id])
 
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(family_id: str, db: Session = DbSession, user: User = CurrentUser) -> list[TaskOut]:
-    return [_out(t) for t in svc.list_tasks(db, user.id, family_id)]
+    tasks = svc.list_tasks(db, user.id, family_id)
+    images = svc.image_ids(db, [t.id for t in tasks])
+    return [_out(t, images[t.id]) for t in tasks]
 
 
 @router.post("/parse-text", response_model=TaskTextOut)
@@ -68,14 +75,14 @@ def create_task(
         body.assigned_to_user_id,
         body.care_profile_id,
     )
-    return _out(task)
+    return _one(db, task)
 
 
 @router.get("/{task_id}", response_model=TaskOut)
 def get_task(
     family_id: str, task_id: str, db: Session = DbSession, user: User = CurrentUser
 ) -> TaskOut:
-    return _out(svc.get_task(db, user.id, family_id, task_id))
+    return _one(db, svc.get_task(db, user.id, family_id, task_id))
 
 
 @router.patch("/{task_id}", response_model=TaskOut)
@@ -84,7 +91,7 @@ def update_task(
     db: Session = DbSession, user: User = CurrentUser,
 ) -> TaskOut:
     changes = body.model_dump(exclude_unset=True)
-    return _out(svc.update_task(db, user.id, family_id, task_id, changes))
+    return _one(db, svc.update_task(db, user.id, family_id, task_id, changes))
 
 
 @router.delete("/{task_id}", status_code=204)
@@ -99,21 +106,21 @@ def delete_task(
 def assign_task(
     family_id: str, task_id: str, body: TaskAssign, db: Session = DbSession, user: User = CurrentUser
 ) -> TaskOut:
-    return _out(svc.assign_task(db, user.id, family_id, task_id, body.assignee_user_id))
+    return _one(db, svc.assign_task(db, user.id, family_id, task_id, body.assignee_user_id))
 
 
 @router.post("/{task_id}/complete", response_model=TaskOut)
 def complete_task(
     family_id: str, task_id: str, db: Session = DbSession, user: User = CurrentUser
 ) -> TaskOut:
-    return _out(svc.update_task_status(db, user.id, family_id, task_id, "DONE"))
+    return _one(db, svc.update_task_status(db, user.id, family_id, task_id, "DONE"))
 
 
 @router.post("/{task_id}/notify", response_model=TaskOut)
 def notify_task(
     family_id: str, task_id: str, db: Session = DbSession, user: User = CurrentUser
 ) -> TaskOut:
-    return _out(svc.notify_task(db, user.id, family_id, task_id))
+    return _one(db, svc.notify_task(db, user.id, family_id, task_id))
 
 
 @router.patch("/{task_id}/status", response_model=TaskOut)
@@ -121,4 +128,15 @@ def update_task_status(
     family_id: str, task_id: str, body: TaskStatusUpdate,
     db: Session = DbSession, user: User = CurrentUser,
 ) -> TaskOut:
-    return _out(svc.update_task_status(db, user.id, family_id, task_id, body.status))
+    return _one(db, svc.update_task_status(db, user.id, family_id, task_id, body.status))
+
+
+@router.get("/{task_id}/images/{image_id}")
+def get_task_image(
+    family_id: str, task_id: str, image_id: str, db: Session = DbSession, user: User = CurrentUser
+) -> Response:
+    image = svc.get_image(db, user.id, family_id, task_id, image_id)
+    return Response(
+        content=image.data, media_type=image.content_type,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )

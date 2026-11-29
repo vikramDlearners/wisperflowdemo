@@ -194,8 +194,11 @@ def _set_step(db: Session, ctx: ParentContext, checkin: HealthCheckin, step: str
     log_activity(db, ctx.family_id, ctx.user_id, "checkin.updated", "health_checkin", checkin.id, {"step": step})
 
 
-def _store(db: Session, ctx: ParentContext, checkin: HealthCheckin, sender: str, texts: list[str]) -> None:
-    """Stage messages with the next sequence numbers of this check-in's conversation."""
+def _store(
+    db: Session, ctx: ParentContext, checkin: HealthCheckin, sender: str, texts: list[str],
+    image: tuple[bytes, str] | None = None,
+) -> None:
+    """Stage messages with the next sequence numbers of this check-in's conversation. An image goes on the last."""
     if not texts:
         return
     db.flush()  # earlier messages of this turn count too
@@ -203,7 +206,9 @@ def _store(db: Session, ctx: ParentContext, checkin: HealthCheckin, sender: str,
         select(func.max(ChatMessage.seq)).where(ChatMessage.checkin_id == checkin.id)
     ).scalar() or 0
     for i, text in enumerate(texts, start=1):
-        db.add(ChatMessage(checkin_id=checkin.id, sender=sender, text=text, language=ctx.language, seq=last + i))
+        photo = image if image is not None and i == len(texts) else (None, None)
+        db.add(ChatMessage(checkin_id=checkin.id, sender=sender, text=text, language=ctx.language, seq=last + i,
+                           image_data=photo[0], image_content_type=photo[1]))
 
 
 def _today(db: Session, ctx: ParentContext, now: datetime) -> HealthCheckin | None:
@@ -773,11 +778,12 @@ def _read_pill_photo(rows, image: bytes, mime_type: str) -> tuple[str | None, st
 
 def handle_medicine_photo(db: Session, ctx: ParentContext, image: bytes, mime_type: str, now: datetime) -> Turn:
     """The parent photographed a medicine: say which of their medicines it is, when to take it today, and
-    whether a doctor's prescription is on file. Records and shares nothing beyond the chat lines."""
+    whether a doctor's prescription is on file. The photo is kept on the parent's chat line, so a task the chat
+    summary makes for the family shows it."""
     checkin = _get_or_create(db, ctx, now)
     if checkin.step == GREET:
         _set_step(db, ctx, checkin, HEALTH, now)
-    _store(db, ctx, checkin, "parent", [_say(ctx, "pill_photo_sent")])
+    _store(db, ctx, checkin, "parent", [_say(ctx, "pill_photo_sent")], image=(image, mime_type))
     checkin.updated_at = now
     rows = db.execute(
         select(
