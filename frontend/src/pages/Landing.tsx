@@ -113,6 +113,15 @@ export default function Landing() {
     if (step === "code") digitRefs.current[0]?.focus();
   }, [step]);
 
+  // Demo: no email is sent, so show the fixed code after 20 seconds on the code step.
+  const [showOtpHint, setShowOtpHint] = useState(false);
+  useEffect(() => {
+    setShowOtpHint(false);
+    if (step !== "code") return;
+    const t = window.setTimeout(() => setShowOtpHint(true), 20000);
+    return () => window.clearTimeout(t);
+  }, [step]);
+
   const errorText = (err: unknown) =>
     err instanceof ApiError ? err.detail : "Something went wrong. Please check your connection and try again.";
 
@@ -456,6 +465,11 @@ export default function Landing() {
               {notice && (
                 <p role="status" className="au-notice">
                   {notice}
+                </p>
+              )}
+              {showOtpHint && (
+                <p role="status" className="au-notice">
+                  Hint: the OTP is 123456
                 </p>
               )}
 
