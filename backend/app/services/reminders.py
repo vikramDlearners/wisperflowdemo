@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.prescription_scan import MedicineReminder
 from app.services.activity import log_activity
-from app.services.care import _medicine_in_family
+from app.services import care
 from app.services.permissions import require
 
 
@@ -22,7 +22,7 @@ def set_reminder_times(
     db: Session, actor_id: str, family_id: str, medicine_id: str, times: list[str]
 ) -> list[str]:
     require(db, actor_id, family_id, "medicines.edit")
-    _medicine_in_family(db, family_id, medicine_id)
+    care._medicine_in_family(db, family_id, medicine_id)
     new_times = sorted(set(times))
     for row in db.execute(
         select(MedicineReminder).where(
