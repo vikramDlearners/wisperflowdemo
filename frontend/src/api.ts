@@ -252,6 +252,12 @@ export interface TaskOut {
   priority: string;
   assigned_to_user_id: string | null;
   created_by_user_id: string;
+  created_at: string | null;
+  /** Set while the task is DONE: when it was last marked done, and by whom. */
+  completed_at: string | null;
+  /** Null when it was finished through a shared task link. */
+  completed_by_user_id: string | null;
+  completed_via: string | null;
   cost: number | null;
   /** Photos on the task (the parent's chat photo, or ones added through a task link), oldest first. */
   image_ids: string[];

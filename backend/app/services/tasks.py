@@ -1,20 +1,52 @@
 """Family tasks. Assigning a task notifies the assignee and writes activity."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.activity import ActivityLog
 from app.models.membership import FamilyMember
 from app.models.task import Task
 from app.models.task_link import TaskImage
+from app.models.user import User
 from app.services.activity import log_activity
 from app.services.errors import NotFound
 from app.services.notifications import notify
 from app.services.permissions import PermissionDenied, get_membership, permission_codes_for, require
 
 TASK_STATUSES = frozenset({"OPEN", "IN_PROGRESS", "DONE"})
+
+
+@dataclass(frozen=True)
+class Completion:
+    at: datetime
+    by_user_id: str | None  # None when someone finished it through a shared task link
+    via: str | None
+
+
+def completions(db: Session, tasks: list[Task]) -> dict[str, Completion]:
+    """When and by whom each DONE task was last marked done, read from the activity log."""
+    done_ids = [t.id for t in tasks if t.status == "DONE"]
+    if not done_ids:
+        return {}
+    rows = db.execute(
+        select(ActivityLog)
+        .where(
+            ActivityLog.object_type == "task",
+            ActivityLog.action == "task.status_changed",
+            ActivityLog.object_id.in_(done_ids),
+        )
+        .order_by(ActivityLog.created_at)
+    ).scalars()
+    found: dict[str, Completion] = {}
+    for row in rows:
+        meta = row.metadata_json or {}
+        if meta.get("status") == "DONE":
+            found[row.object_id] = Completion(row.created_at, row.actor_id, meta.get("via"))
+    return found
 
 
 def list_tasks(db: Session, actor_id: str, family_id: str) -> list[Task]:
@@ -129,8 +161,15 @@ def update_task_status(
     codes = permission_codes_for(db, get_membership(db, actor_id, family_id))
     if "tasks.assign" not in codes and task.assigned_to_user_id != actor_id:
         raise PermissionDenied("You can only update tasks assigned to you")
+    finished = status == "DONE" and task.status != "DONE"
     task.status = status
     log_activity(db, family_id, actor_id, "task.status_changed", "task", task.id, {"status": status})
+    if finished and task.created_by_user_id != actor_id:
+        notify(db, task.created_by_user_id, "task.completed", family_id, {
+            "task_id": task.id,
+            "title": task.title,
+            "completed_by": _display_name(db, actor_id),
+        })
     db.commit()
     return task
 
@@ -156,6 +195,11 @@ def notify_task(db: Session, actor_id: str, family_id: str, task_id: str) -> Tas
     log_activity(db, family_id, actor_id, "task.notified", "task", task.id, {"title": task.title})
     db.commit()
     return task
+
+
+def _display_name(db: Session, user_id: str) -> str | None:
+    user = db.get(User, user_id)
+    return user.display_name if user else None
 
 
 def _task_in_family(db: Session, family_id: str, task_id: str) -> Task:

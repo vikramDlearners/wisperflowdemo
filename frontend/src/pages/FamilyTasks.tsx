@@ -132,6 +132,15 @@ function costOf(text: string): number | null {
   return text.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
 }
 
+function stamp(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function rupees(n: number): string {
   return n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 }
@@ -534,11 +543,30 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
                 ))}
               </select>
             ) : (
-              <span>{done && assigned ? `Done by ${memberName(assigned)}` : memberName(assigned)}</span>
+              <span>{memberName(assigned)}</span>
             )}
           </span>
           )}
         </div>
+
+        <dl className="tasks-history">
+          <div>
+            <dt>Created by</dt>
+            <dd>
+              {memberName(task.created_by_user_id)}
+              {task.created_at && <time dateTime={task.created_at}> · {stamp(task.created_at)}</time>}
+            </dd>
+          </div>
+          {done && task.completed_at && (
+            <div>
+              <dt>Completed by</dt>
+              <dd>
+                {task.completed_by_user_id ? memberName(task.completed_by_user_id) : "Someone with the task link"}
+                <time dateTime={task.completed_at}> · {stamp(task.completed_at)}</time>
+              </dd>
+            </div>
+          )}
+        </dl>
 
         {confirmDelete === task.id ? (
           <div className="tasks-card__confirm" role="group" aria-label="Confirm delete">

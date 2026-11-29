@@ -445,6 +445,10 @@ class TaskOut(BaseModel):
     priority: str
     assigned_to_user_id: str | None
     created_by_user_id: str
+    created_at: datetime | None = None
+    completed_at: datetime | None = None
+    completed_by_user_id: str | None = None
+    completed_via: str | None = None  # "share_link" when finished through a task link
     cost: float | None = None
     # Photos on the task (from the parent's chat, or added through a task link), oldest first.
     image_ids: list[str] = []

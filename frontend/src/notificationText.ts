@@ -86,6 +86,12 @@ export function notificationLine(n: Pick<NotificationOut, "type" | "payload">): 
       const title = str(p, "title");
       return { text: title ? `You were given a task: ${title}` : "You were given a task.", urgent: false };
     }
+    case "task.completed": {
+      const title = str(p, "title");
+      const by = str(p, "completed_by") ?? (str(p, "via") === "share_link" ? "Someone with the task link" : null);
+      const what = title ? `the task “${title}”` : "a task you created";
+      return { text: by ? `${by} completed ${what}.` : `Done: ${what}.`, urgent: false };
+    }
     case "task.notified": {
       const title = str(p, "title");
       return { text: title ? `Task reminder: ${title}` : "You have a task reminder.", urgent: false };

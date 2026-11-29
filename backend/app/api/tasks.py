@@ -18,8 +18,12 @@ from app.services.task_text import parse_task_text
 router = APIRouter(prefix="/api/families/{family_id}/tasks", tags=["tasks"])
 
 
-def _out(task: Task, image_ids: list[str] | None = None) -> TaskOut:
+def _out(task: Task, image_ids: list[str] | None = None, done: svc.Completion | None = None) -> TaskOut:
     return TaskOut(
+        created_at=task.created_at,
+        completed_at=done.at if done else None,
+        completed_by_user_id=done.by_user_id if done else None,
+        completed_via=done.via if done else None,
         id=task.id,
         title=task.title,
         description=task.description,
@@ -34,14 +38,15 @@ def _out(task: Task, image_ids: list[str] | None = None) -> TaskOut:
 
 
 def _one(db: Session, task: Task) -> TaskOut:
-    return _out(task, svc.image_ids(db, [task.id])[task.id])
+    return _out(task, svc.image_ids(db, [task.id])[task.id], svc.completions(db, [task]).get(task.id))
 
 
 @router.get("", response_model=list[TaskOut])
 def list_tasks(family_id: str, db: Session = DbSession, user: User = CurrentUser) -> list[TaskOut]:
     tasks = svc.list_tasks(db, user.id, family_id)
     images = svc.image_ids(db, [t.id for t in tasks])
-    return [_out(t, images[t.id]) for t in tasks]
+    done = svc.completions(db, tasks)
+    return [_out(t, images[t.id], done.get(t.id)) for t in tasks]
 
 
 @router.post("/parse-text", response_model=TaskTextOut)

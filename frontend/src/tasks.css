@@ -484,6 +484,25 @@
   background: var(--t-teal-soft);
   color: var(--t-teal-dark);
 }
+.tasks-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding-left: 32px;
+  font-size: 12px;
+  color: var(--t-muted, #5b6b68);
+}
+.tasks-history div {
+  display: flex;
+  gap: 4px;
+}
+.tasks-history dt {
+  font-weight: 600;
+}
+.tasks-history dd {
+  margin: 0;
+}
 .tasks-owner {
   display: inline-flex;
   align-items: center;
