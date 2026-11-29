@@ -69,9 +69,12 @@ const ANALYSIS = /\b(?:analys[ie]s|analy[sz]e|analytics|recap|monthly\s+(?:repor
 const PERIOD = /\b(?:months?|quarter|year)\b/i;
 const PERIOD_ASK = /\b(?:summary|report|review|overview|data|stats|statistics|trends?)\b/i;
 
+/** "Send the invite to my parent": the chat sends it itself, so it goes to the backend, not to a page. */
+const INVITE = /\binvit(?:e|ation)\b|\b(?:send|share|resend)\b.*\b(?:links?|website|sign-?in|log-?in)\b/i;
+
 /** "Add a task" needs a page, not an answer: the chat itself changes nothing. */
 function pageToOpen(text: string): AskKey | null {
-  if (ANALYSIS.test(text) || (PERIOD.test(text) && PERIOD_ASK.test(text))) return null;
+  if (INVITE.test(text) || ANALYSIS.test(text) || (PERIOD.test(text) && PERIOD_ASK.test(text))) return null;
   const key = matchAsk(text);
   return key && (key.endsWith(".add") || key === "prescription.scan") ? key : null;
 }

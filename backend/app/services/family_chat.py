@@ -1,6 +1,7 @@
 """Chat for family members: answers questions about the parent's care from what the app already stores.
 
-Read-only: it never changes data and never sends an alert. An answer uses only data the user may view.
+It changes nothing and sends no alert. The one thing it does is send a parent's sign-in invite when asked, with
+the same service and permission check as the Members page. An answer uses only data the user may view.
 Gemini writes the answer when a key is set; without one, or when it fails, the rules below answer.
 """
 
@@ -13,12 +14,17 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.care_profile import CareProfile
+from app.models.membership import FamilyMember
+from app.models.role import Role
+from app.models.user import User
 from app.services import monthly_analysis, understanding
 from app.services.appointments import list_appointments
 from app.services.ask_help import DESTINATIONS
 from app.services.dashboard import CANCELLED, build_family_dashboard
 from app.services.doses import today_for
-from app.services.permissions import get_membership, permission_codes_for
+from app.services.errors import NotFound
+from app.services.families import create_parent_invite
+from app.services.permissions import PermissionDenied, get_membership, permission_codes_for
 from app.services.tasks import list_tasks
 
 MAX_ITEMS = 20
@@ -382,10 +388,54 @@ def _analysis(db: Session, user_id: str, family_id: str, text: str, asked_before
     return {"reply": card["overview"], "destination": None, "source": card["source"], "card": card}
 
 
+_CHANNEL_NAMES = {"email": "email", "whatsapp": "WhatsApp", "sms": "text message"}
+
+
+def _asks_for_invite(low: str) -> bool:
+    if _has(low, "invite", "invitation"):
+        return True
+    return _has(low, "send", "share", "resend") and _has(low, "links?", "website", "sign-?in", "log-?in")
+
+
+def _invite(db: Session, user_id: str, family_id: str, texts: list[str]) -> dict[str, Any]:
+    """Send the parent's sign-in invite and reply with where it went and a copy of the link."""
+    rows = (
+        db.query(FamilyMember, User)
+        .join(Role, Role.id == FamilyMember.role_id)
+        .join(User, User.id == FamilyMember.user_id)
+        .filter(FamilyMember.family_id == family_id, FamilyMember.status == "active", Role.name == "Parent")
+        .order_by(FamilyMember.created_at)
+        .all()
+    )
+    if not rows:
+        return {
+            "reply": "No parent has been added to the family yet. Add them on the Family members page, then ask me again.",
+            "destination": "members.view",
+            "source": "rules",
+        }
+    parents = [
+        {"display_name": u.display_name or "", "relationship": m.relationship, "care_profile_id": m.id} for m, u in rows
+    ]
+    membership_id = _pick_parent(parents, texts)
+    name = next(p["display_name"] for p in parents if p["care_profile_id"] == membership_id) or "your parent"
+    try:
+        sent_to, link, channels = create_parent_invite(db, user_id, family_id, membership_id)
+    except PermissionDenied:
+        return {"reply": NO_ACCESS, "destination": None, "source": "rules"}
+    except (NotFound, ValueError) as err:
+        return {"reply": f"I couldn't send the invite to {name}: {err}.", "destination": "members.view", "source": "rules"}
+    ways = [_CHANNEL_NAMES.get(c, c) for c in channels]
+    how = ways[0] if len(ways) == 1 else ", ".join(ways[:-1]) + " and " + ways[-1]
+    reply = f"Invite sent to {name} by {how} ({sent_to}). Here is a copy of the link:\n{link}"
+    return {"reply": reply, "destination": "members.view", "source": "rules"}
+
+
 def answer(db: Session, user_id: str, family_id: str, text: str, history: list[dict[str, str]]) -> dict[str, Any]:
     if understanding.is_urgent(text) and not _has(text.lower(), "emergenc(?:y|ies)"):
         return {"reply": URGENT_REPLY, "destination": None, "source": "rules"}
     asked_before = [m["text"] for m in reversed(history) if m["role"] == "user"]
+    if _asks_for_invite(text.lower()):
+        return _invite(db, user_id, family_id, [text, *asked_before])
     if monthly_analysis.asked_period(text, date.today()) is not None:
         return _analysis(db, user_id, family_id, text, asked_before)
     facts = collect_facts(db, user_id, family_id, [text, *asked_before])

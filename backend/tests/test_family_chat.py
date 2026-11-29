@@ -8,10 +8,13 @@ from app.core.config import settings
 from app.models.appointment import Appointment
 from app.models.care_profile import CareProfile
 from app.models.medicine import Medicine
+from app.models.membership import FamilyMember
+from app.models.role import Role
 from app.models.task import Task
 from app.models.user import User
 from app.services import families as families_svc
 from app.services import family_chat, understanding
+from app.services.adapters import messaging
 from app.services.auth import create_auth_session
 
 
@@ -152,3 +155,44 @@ def test_week_supply_says_enough_when_stock_covers_the_week(home):
     assert "needs 7 tablets across 1 medicine" in reply
     assert "20 left. Enough." in reply
     assert "Nothing to buy" in reply
+
+
+def _add_parent(home, **contact):
+    parent_role = home["db"].query(Role).filter_by(family_id=home["family"].id, name="Parent").one()
+    user = User(display_name="Lakshmi Doe", **contact)
+    home["db"].add(user)
+    home["db"].commit()
+    home["db"].add(FamilyMember(family_id=home["family"].id, user_id=user.id, role_id=parent_role.id, relationship="mother"))
+    home["db"].commit()
+
+
+@pytest.mark.parametrize(
+    ("contact", "how", "outbox"),
+    [
+        ({"phone": "+919876543210"}, "by WhatsApp and text message (+919876543210)", "whatsapp"),
+        ({"email": "amma@example.com"}, "by email (amma@example.com)", "email"),
+    ],
+)
+@pytest.mark.parametrize("text", ["Send Website link to parent", "Send the invite to Amma", "resend mother's sign-in link"])
+def test_sends_the_parent_invite_and_gives_the_link(home, monkeypatch, contact, how, outbox, text):
+    monkeypatch.setattr(settings, "smtp_host", None)
+    boxes = {"whatsapp": messaging._whatsapp_provider.outbox, "email": messaging._email_provider.outbox}
+    boxes[outbox].clear()
+    _add_parent(home, **contact)
+    body = home["ask"](text).json()
+    assert body["reply"].startswith(f"Invite sent to Lakshmi Doe {how}. Here is a copy of the link:\n")
+    link = body["reply"].rsplit("\n", 1)[1]
+    assert link.startswith(settings.parent_invite_base_url + "?token=")
+    assert link in boxes[outbox][-1].body
+    assert (body["destination"], body["source"]) == ("members.view", "rules")
+
+
+def test_invite_needs_a_parent_member_and_the_permission(home, monkeypatch):
+    assert home["ask"]("Send invite to parent").json()["reply"].startswith("No parent has been added")
+    _add_parent(home, phone="+919876543210")
+    monkeypatch.setattr(family_chat, "create_parent_invite", _deny)
+    assert home["ask"]("Send invite to parent").json()["reply"] == family_chat.NO_ACCESS
+
+
+def _deny(*_):
+    raise family_chat.PermissionDenied("Missing permission: members.manage")
