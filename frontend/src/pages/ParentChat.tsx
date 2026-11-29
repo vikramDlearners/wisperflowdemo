@@ -170,6 +170,16 @@ export default function ParentChat() {
   // Help -> "Is this an emergency?" -> alert the family and show the number to call.
   const [emergency, setEmergency] = useState<"closed" | "ask" | "sending" | "done" | "failed">("closed");
   const [emergencyInfo, setEmergencyInfo] = useState<EmergencyOut | null>(null);
+
+  // Escape is a cancel, never a "yes". While the alert is sending the dialog stays, so the parent sees whether it went.
+  useEffect(() => {
+    if (emergency === "closed" || emergency === "sending") return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setEmergency("closed");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [emergency]);
   // Bumped after every server response so the reminder timer is recomputed.
   const [responseTick, setResponseTick] = useState(0);
 
