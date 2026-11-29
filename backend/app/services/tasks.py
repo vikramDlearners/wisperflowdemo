@@ -1,6 +1,7 @@
 """Family tasks. Assigning a task notifies the assignee and writes activity."""
 
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -44,6 +45,7 @@ def create_task(
     priority: str = "normal",
     assigned_to_user_id: str | None = None,
     care_profile_id: str | None = None,
+    cost: Decimal | None = None,
 ) -> Task:
     require(db, actor_id, family_id, "tasks.create")
     if assigned_to_user_id:
@@ -57,6 +59,7 @@ def create_task(
         priority=priority,
         care_profile_id=care_profile_id,
         assigned_to_user_id=assigned_to_user_id,
+        cost=cost,
         status="OPEN",
         created_by_user_id=actor_id,
     )
@@ -75,7 +78,7 @@ def get_task(db: Session, actor_id: str, family_id: str, task_id: str) -> Task:
 
 
 def update_task(db: Session, actor_id: str, family_id: str, task_id: str, changes: dict) -> Task:
-    """Edit title, description, due date or priority. Assignee changes go through assign_task."""
+    """Edit title, description, due date, priority or cost. Assignee changes go through assign_task."""
     require(db, actor_id, family_id, "tasks.create")
     task = _task_in_family(db, family_id, task_id)
     if "title" in changes:
@@ -88,6 +91,8 @@ def update_task(db: Session, actor_id: str, family_id: str, task_id: str, change
         task.due_at = changes["due_at"]
     if "priority" in changes:
         task.priority = changes["priority"]
+    if "cost" in changes:
+        task.cost = changes["cost"]
     log_activity(db, family_id, actor_id, "task.updated", "task", task.id, {"fields": sorted(changes)})
     db.commit()
     return task

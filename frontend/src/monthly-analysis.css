@@ -97,6 +97,38 @@
 .ma-section p {
   margin: 0 0 8px;
 }
+.ma-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ma-section-head h3 {
+  margin: 0;
+}
+.ma-download {
+  border: 1px solid var(--pp-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--pp-teal-dark);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.ma-download:hover:not(:disabled) {
+  background: var(--pp-teal-soft);
+}
+.ma-download:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ma-error {
+  color: #b42318;
+  font-size: 0.85rem;
+}
 .ma-muted {
   color: var(--pp-muted);
 }

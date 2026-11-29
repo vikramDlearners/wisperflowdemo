@@ -212,6 +212,8 @@ export interface TaskCreate {
   priority?: string;
   assigned_to_user_id?: string | null;
   care_profile_id?: string | null;
+  /** What the task cost, in rupees. Counted in the month's spending. */
+  cost?: number | null;
 }
 
 export interface TaskAssign {
@@ -227,6 +229,7 @@ export interface TaskUpdate {
   description?: string | null;
   due_at?: string | null;
   priority?: string | null;
+  cost?: number | null;
 }
 
 /** Voice mode: what POST .../tasks/parse-text read from the spoken task. Unknown fields are null. */
@@ -249,6 +252,7 @@ export interface TaskOut {
   priority: string;
   assigned_to_user_id: string | null;
   created_by_user_id: string;
+  cost: number | null;
   /** Photos on the task (the parent's chat photo, or ones added through a task link), oldest first. */
   image_ids: string[];
 }
@@ -930,7 +934,8 @@ export interface MonthlyAnalysis {
     medicines: number | null;
     appointments: number | null;
     insurance: number | null;
-    items: { kind: "medicine" | "appointment" | "insurance"; label: string; amount: number; date: string }[];
+    tasks?: number | null; // cards saved before task costs were added have no tasks key
+    items: { kind: "medicine" | "appointment" | "insurance" | "task"; label: string; amount: number; date: string }[];
     item_count: number;
   } | null;
   conversations: {
@@ -1304,6 +1309,19 @@ export const circle = {
     body: Partial<Pick<CardOut, "blood_group" | "emergency_name" | "emergency_phone" | "notes">>,
   ) => put<CardOut>(`${cpBase(familyId, careProfileId)}/card`, body),
 };
+
+/** The analysis period's costs for one parent, as a CSV file the browser saves. */
+export async function downloadCosts(familyId: string, careProfileId: string, start: string, end: string) {
+  const url = await fetchAuthedBlob(
+    `${cpBase(familyId, careProfileId)}/costs.csv?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+  );
+  if (!url) throw new Error("Could not download the costs");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `costs-${start.slice(0, 7)}${end.slice(0, 7) === start.slice(0, 7) ? "" : `-to-${end.slice(0, 7)}`}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // Photos and voice notes need the auth header, so they load as blob URLs.
 export async function fetchAuthedBlob(path: string): Promise<string | null> {

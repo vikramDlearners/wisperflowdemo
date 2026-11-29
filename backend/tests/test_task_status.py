@@ -50,3 +50,13 @@ def test_edit_priority_and_delete(client, setup):
     assert r.json()["title"] == "Book eye test"
     assert client.delete(f"{setup['base']}/{task['id']}", headers=setup["headers"]).status_code == 204
     assert client.get(setup["base"], headers=setup["headers"]).json() == []
+
+
+def test_task_cost_is_saved_edited_and_cleared(client, setup):
+    task = _create(client, setup, cost=499.5)
+    assert task["cost"] == 499.5
+    url = f"{setup['base']}/{task['id']}"
+    assert client.patch(url, json={"cost": 1200}, headers=setup["headers"]).json()["cost"] == 1200
+    assert client.patch(url, json={"cost": None}, headers=setup["headers"]).json()["cost"] is None
+    assert _create(client, setup)["cost"] is None
+    assert client.post(setup["base"], json={"title": "x", "cost": -5}, headers=setup["headers"]).status_code == 422

@@ -192,7 +192,7 @@ def test_sections_follow_permissions(home):
 
     db.query(RolePermission).filter(RolePermission.role_id == role.id,
                                     RolePermission.permission.in_(
-                                        ["medicines.view", "appointments.view", "reports.view"])).delete()
+                                        ["medicines.view", "appointments.view", "reports.view", "tasks.view"])).delete()
     db.commit()
     card = home["ask"]("October 2026 analysis", user=home["viewer"]).json()["card"]
     assert card["medicines"] is None
@@ -273,3 +273,85 @@ def test_a_range_has_a_row_per_month(home):
 def test_a_single_month_has_no_rows(home):
     card = home["ask"]("October 2026 analysis").json()["card"]
     assert card["months"] == []
+
+
+def _task_cost(home, title, cost, due_at=None, created_at=None):
+    from app.models.task import Task  # noqa: PLC0415
+
+    db = home["db"]
+    task = Task(family_id=home["family"].id, title=title, cost=cost, due_at=due_at,
+                created_by_user_id=home["manager"].id)
+    if created_at:
+        task.created_at = created_at
+    db.add(task)
+    db.commit()
+    return task
+
+
+def test_task_costs_count_in_the_month(home):
+    _task_cost(home, "Physio session", 1500, due_at=_at(25))
+    _task_cost(home, "Taxi to clinic", 250, created_at=_at(5))  # no due date: the day it was made
+    _task_cost(home, "Next month's nurse", 4000, due_at=_at(2, month=11))
+    _task_cost(home, "Free help", None, due_at=_at(6))
+    spend = home["ask"]("October 2026 analysis").json()["card"]["spending"]
+    assert spend["tasks"] == 1750
+    assert spend["total"] == 13550 + 1750
+    assert any(i["label"] == "Task: Physio session" for i in spend["items"])
+
+
+@pytest.mark.parametrize(
+    ("text", "period"),
+    [
+        ("What is the total monthly cost?", (date(2026, 11, 1), date(2026, 11, 30))),
+        ("total monthly cost for last month", (date(2026, 10, 1), date(2026, 10, 31))),
+        ("How much did we spend in October?", (date(2026, 10, 1), date(2026, 10, 31))),
+        ("expenses this month", (date(2026, 11, 1), date(2026, 11, 30))),
+    ],
+)
+def test_cost_questions(text, period):
+    assert monthly_analysis.asked_cost(text)
+    assert monthly_analysis.asked_period(text, TODAY) == period
+
+
+@pytest.mark.parametrize("text", ["How much does Metformin cost?", "Show my tasks", "analysis for October"])
+def test_not_cost_questions(text):
+    assert not monthly_analysis.asked_cost(text)
+
+
+def test_the_cost_answer(home):
+    _task_cost(home, "Physio session", 1500, due_at=_at(25))
+    body = home["ask"]("What was the total monthly cost in October 2026?").json()
+    assert body["reply"].startswith("Total cost for Lakshmi Doe in October 2026: ₹15,050")
+    assert "tasks ₹1,500" in body["reply"]
+    assert body["card"]["spending"]["total"] == 15050
+
+
+def test_the_cost_answer_keeps_paise(home):
+    _task_cost(home, "Auto fare", "1250.50", due_at=_at(25))
+    body = home["ask"]("What was the total monthly cost in October 2026?").json()
+    assert "₹14,800.50" in body["reply"]
+    assert "tasks ₹1,250.50" in body["reply"]
+
+
+def test_download_the_costs(home):
+    _task_cost(home, "=Physio", 1500, due_at=_at(25))
+    db, client = home["db"], home["client"]
+    profile = db.query(CareProfile).filter_by(family_id=home["family"].id).one()
+    url = f"/api/families/{home['family'].id}/care-profiles/{profile.id}/costs.csv?start=2026-10-01&end=2026-10-31"
+    h = {"Authorization": f"Bearer {create_auth_session(db, home['manager'].id)}"}
+    r = client.get(url, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("text/csv")
+    assert 'filename="costs-Lakshmi-Doe-2026-10.csv"' in r.headers["content-disposition"]
+    lines = r.content.decode("utf-8-sig").splitlines()
+    assert lines[0] == "Date,Kind,Item,Amount (INR)"
+    assert "2026-10-03,Medicine,Metformin,450.00" in lines
+    assert "2026-10-25,Task,Task: =Physio,1500.00" in lines
+    assert lines[-1] == ",,Total,15050.00"
+
+    assert client.get(url).status_code == 401
+    stranger = User(email="s@example.com", display_name="Stranger")
+    db.add(stranger)
+    db.commit()
+    other = {"Authorization": f"Bearer {create_auth_session(db, stranger.id)}"}
+    assert client.get(url, headers=other).status_code in (403, 404)

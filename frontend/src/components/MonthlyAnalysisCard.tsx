@@ -1,10 +1,18 @@
-import type { MonthlyAnalysis } from "../api";
+import { useState } from "react";
+import { downloadCosts, type MonthlyAnalysis } from "../api";
 import "../monthly-analysis.css";
 
 // The month's analysis, shown under the Chat answer to "Give me last month's analysis".
 
 function rupees(n: number): string {
-  return n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+  const paise = Math.round(n * 100) / 100;
+  const digits = Number.isInteger(paise) ? 0 : 2;
+  return paise.toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 }
 
 function day(iso: string): string {
@@ -22,9 +30,11 @@ const INCIDENT_LABEL: Record<MonthlyAnalysis["incidents"][number]["kind"], strin
   important: "Important",
 };
 
-const SPEND_KIND: Record<string, string> = { medicine: "💊", appointment: "🩺", insurance: "⛨" };
+const SPEND_KIND: Record<string, string> = { medicine: "💊", appointment: "🩺", insurance: "⛨", task: "✅" };
 
-export default function MonthlyAnalysisCard({ data }: { data: MonthlyAnalysis }) {
+export default function MonthlyAnalysisCard({ data, familyId }: { data: MonthlyAnalysis; familyId: string }) {
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const { medicines: med, spending: spend, conversations: talk, incidents, diet, notes } = data;
   const mealTotal = diet.meals.breakfast + diet.meals.lunch + diet.meals.dinner;
   const incidentCount = data.incident_count ?? incidents.length;
@@ -32,6 +42,18 @@ export default function MonthlyAnalysisCard({ data }: { data: MonthlyAnalysis })
   const months = data.months ?? [];
   const ranged = months.length > 1;
   const maxSpent = Math.max(1, ...months.map((m) => m.spent ?? 0));
+
+  async function download() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      await downloadCosts(familyId, data.parent.id, data.period.start, data.period.end);
+    } catch {
+      setDownloadError("Couldn't download the costs. Please try again.");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <section className="ma-card" aria-label={`${data.period.label} analysis for ${data.parent.name}`}>
@@ -162,7 +184,13 @@ export default function MonthlyAnalysisCard({ data }: { data: MonthlyAnalysis })
 
       {spend && spend.total > 0 && (
         <div className="ma-section">
-          <h3>Money spent</h3>
+          <div className="ma-section-head">
+            <h3>Money spent</h3>
+            <button type="button" className="ma-download" onClick={download} disabled={downloading}>
+              {downloading ? "Downloading…" : "⬇ Download"}
+            </button>
+          </div>
+          {downloadError && <p className="ma-error" role="alert">{downloadError}</p>}
           <div className="ma-split">
             {!!spend.medicines && (
               <span>
@@ -177,6 +205,11 @@ export default function MonthlyAnalysisCard({ data }: { data: MonthlyAnalysis })
             {!!spend.insurance && (
               <span>
                 Insurance <b>{rupees(spend.insurance)}</b>
+              </span>
+            )}
+            {!!spend.tasks && (
+              <span>
+                Tasks <b>{rupees(spend.tasks)}</b>
               </span>
             )}
           </div>

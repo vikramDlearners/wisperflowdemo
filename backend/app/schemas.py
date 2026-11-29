@@ -244,6 +244,7 @@ class TaskCreate(BaseModel):
     priority: str = "normal"
     assigned_to_user_id: str | None = None
     care_profile_id: str | None = None
+    cost: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
 
 
 class AskIn(BaseModel):
@@ -444,6 +445,7 @@ class TaskOut(BaseModel):
     priority: str
     assigned_to_user_id: str | None
     created_by_user_id: str
+    cost: float | None = None
     # Photos on the task (from the parent's chat, or added through a task link), oldest first.
     image_ids: list[str] = []
 
@@ -538,6 +540,7 @@ class TaskUpdate(BaseModel):
     description: str | None = None
     due_at: datetime | None = None
     priority: str | None = None
+    cost: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
 
 
 AppointmentStatusIn = Literal["scheduled", "completed", "cancelled", "rescheduled"]

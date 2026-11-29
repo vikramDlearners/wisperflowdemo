@@ -464,6 +464,14 @@
   font-weight: 600;
   color: var(--t-muted);
 }
+.tasks-cost {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eef2f1;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--t-ink);
+}
 .tasks-due--overdue {
   background: var(--t-bad-soft);
   color: var(--t-bad);

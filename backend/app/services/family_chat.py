@@ -385,6 +385,8 @@ def _analysis(db: Session, user_id: str, family_id: str, text: str, asked_before
         return {"reply": NO_PROFILE, "destination": "care_profile.add", "source": "rules"}
     start, end = monthly_analysis.asked_period(text, today_for(profile, datetime.now(timezone.utc)))
     card = monthly_analysis.build(db, profile, start, end, set(codes))
+    if monthly_analysis.asked_cost(text):
+        return {"reply": monthly_analysis.cost_reply(card), "destination": None, "source": "rules", "card": card}
     return {"reply": card["overview"], "destination": None, "source": card["source"], "card": card}
 
 

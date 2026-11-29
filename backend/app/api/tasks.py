@@ -28,6 +28,7 @@ def _out(task: Task, image_ids: list[str] | None = None) -> TaskOut:
         priority=task.priority,
         assigned_to_user_id=task.assigned_to_user_id,
         created_by_user_id=task.created_by_user_id,
+        cost=float(task.cost) if task.cost is not None else None,
         image_ids=image_ids or [],
     )
 
@@ -74,6 +75,7 @@ def create_task(
         body.priority,
         body.assigned_to_user_id,
         body.care_profile_id,
+        body.cost,
     )
     return _one(db, task)
 

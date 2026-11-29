@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -32,6 +33,8 @@ class Task(Base):
     # Allowed values: OPEN, IN_PROGRESS or DONE.
     status: Mapped[str] = mapped_column(String(16), default="OPEN")
     priority: Mapped[str] = mapped_column(String(16), default="normal")
+    # What the task cost the family, in rupees. Counted in the monthly spending.
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     created_by_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow

@@ -122,9 +122,19 @@ interface Draft {
   due: string; // YYYY-MM-DD
   priority: Priority;
   assignee: string;
+  cost: string; // rupees, as typed
 }
 
-const EMPTY_DRAFT: Draft = { title: "", description: "", due: "", priority: "normal", assignee: "" };
+const EMPTY_DRAFT: Draft = { title: "", description: "", due: "", priority: "normal", assignee: "", cost: "" };
+
+function costOf(text: string): number | null {
+  const n = Number(text.replace(/[₹,\s]/g, ""));
+  return text.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
+}
+
+function rupees(n: number): string {
+  return n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+}
 
 export default function FamilyTasks({ familyId }: FamilyTasksProps) {
   const [items, setItems] = useState<TaskOut[]>([]);
@@ -346,6 +356,7 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
       due: task.due_at ? toDateInput(new Date(task.due_at)) : "",
       priority: priorityOf(task),
       assignee: task.assigned_to_user_id ?? "",
+      cost: task.cost == null ? "" : String(task.cost),
     });
     setFormError(null);
     setEditing(task.id);
@@ -366,6 +377,10 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
       titleRef.current?.focus();
       return;
     }
+    if (draft.cost.trim() && costOf(draft.cost) === null) {
+      setFormError("Enter the cost as a number of rupees, e.g. 450.");
+      return;
+    }
     setSaving(true);
     setFormError(null);
     try {
@@ -376,6 +391,7 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
           due_at: dueIso(draft.due),
           priority: draft.priority,
           assigned_to_user_id: draft.assignee || null,
+          cost: costOf(draft.cost),
         });
         setItems((prev) => [...prev, created]);
         setToast({ text: `Added “${created.title}”.` });
@@ -386,6 +402,7 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
           description: draft.description.trim() || null,
           due_at: dueIso(draft.due),
           priority: draft.priority,
+          cost: costOf(draft.cost),
         });
         if (draft.assignee && draft.assignee !== before?.assigned_to_user_id) {
           updated = await tasks.assign(familyId, editing, { assignee_user_id: draft.assignee });
@@ -486,6 +503,7 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
 
         <div className="tasks-card__meta">
           {due && !done && <span className={`tasks-due tasks-due--${due.state}`}>{due.text}</span>}
+          {task.cost != null && task.cost > 0 && <span className="tasks-cost">{rupees(task.cost)}</span>}
           {!(done && !assigned) && (
           <span className={`tasks-owner${assigned ? "" : " is-empty"}`}>
             <span className={assigned ? "tasks-avatar" : "tasks-avatar tasks-avatar--empty"} aria-hidden="true">
@@ -742,6 +760,19 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
           />
         </div>
       </div>
+
+      <label className="tasks-field">
+        <span>
+          Tasks Cost (₹) <small>Optional</small>
+        </span>
+        <input
+          inputMode="decimal"
+          value={draft.cost}
+          placeholder="e.g. 450"
+          aria-invalid={Boolean(formError && draft.cost.trim() && costOf(draft.cost) === null)}
+          onChange={(e) => setDraft({ ...draft, cost: e.target.value })}
+        />
+      </label>
 
       <div className={`tasks-field${filledClass("urgency")}`}>
         <span id="tasks-priority-label">How urgent?</span>

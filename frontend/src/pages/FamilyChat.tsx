@@ -360,7 +360,7 @@ export default function FamilyChat({ familyId }: { familyId: string }) {
                   <div key={i} className={`fc-msg is-${m.role}`}>
                     <span className="fc-sr">{m.role === "user" ? "You:" : "CareCircle:"}</span>
                     <p>{m.text}</p>
-                    {m.card?.kind === "monthly_analysis" && <MonthlyAnalysisCard data={m.card} />}
+                    {m.card?.kind === "monthly_analysis" && <MonthlyAnalysisCard data={m.card} familyId={familyId} />}
                     {isAskKey(m.destination) && (
                       <Link className="ask-chip fc-link" to={DESTINATIONS[m.destination].path(familyId)}>
                         Open {DESTINATIONS[m.destination].label}

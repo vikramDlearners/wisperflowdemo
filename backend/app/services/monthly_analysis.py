@@ -1,7 +1,7 @@
 """A month's analysis of the parent's care, asked for in the family Chat ("Give me last month's analysis").
 
 Built from what the app already stores for that month: medicine doses, money spent (medicines bought,
-appointment fees, insurance renewals), the parent's chats with CareCircle, incidents (emergencies, urgent
+appointment fees, insurance renewals, task costs), the parent's chats with CareCircle, incidents (emergencies, urgent
 check-ins, important points from chat summaries), meals the parent reported, and notes (doctor's notes, chat
 summaries). A section the member may not view is left out (None). Read-only.
 
@@ -30,6 +30,7 @@ from app.models.emergency import Emergency
 from app.models.insurance import InsurancePolicy
 from app.models.meal import MealLog
 from app.models.medicine import Medicine
+from app.models.task import Task
 from app.services import understanding
 
 MAX_LIST = 8
@@ -45,6 +46,11 @@ _ASK = re.compile(
     r"\b(?:analys[ie]s|analy[sz]e|analytics|recap|monthly\s+(?:report|summary|review)"
     r"|month(?:'s|s)?\s+(?:report|summary|review|overview))\b"
 )
+_COST = re.compile(
+    r"\b(?:total|monthly|month'?s)\s+(?:costs?|spend(?:ing)?|expenses?|expenditure|bills?)\b"
+    r"|\bhow\s+much\b[^?]*\bspen[dt]\b"
+)
+_COST_WORD = re.compile(r"\b(?:costs?|spen[dt]|spending|expenses?|expenditure)\b")
 _SUMMARY = re.compile(r"\b(?:summary|report|review|overview|data|stats|statistics|trends?)\b")
 _LAST = re.compile(r"\b(?:last|previous|past|prior)\s+month\b")
 _THIS = re.compile(r"\b(?:this|current)\s+month\b")
@@ -104,10 +110,18 @@ def _named_month(m: re.Match, today: date, year: int | None = None) -> date:
     return date(today.year if month <= today.month else today.year - 1, month, 1)
 
 
-def asked_period(text: str, today: date) -> tuple[date, date] | None:
-    """The months asked about (first day, last day), or None when the text does not ask for an analysis.
+def asked_cost(text: str) -> bool:
+    """"What is the total monthly cost?", "How much did we spend in October?", "expenses this month"."""
+    low = text.lower().replace("’", "'")
+    return bool(_COST.search(low) or (_COST_WORD.search(low) and (_LAST.search(low) or _THIS.search(low)
+                                                                   or _NAMED.search(low))))
 
-    "last month" (the default), "this month", "October", "last 6 months", "past quarter", "this year",
+
+def asked_period(text: str, today: date) -> tuple[date, date] | None:
+    """The months asked about (first day, last day), or None when the text asks for neither an analysis nor the
+    month's cost.
+
+    "last month" (the default; this month for a cost question), "this month", "October", "last 6 months", "past quarter", "this year",
     "last year", "June to October". A range is at most MAX_MONTHS long.
     """
     low = text.lower().replace("’", "'")
@@ -117,7 +131,8 @@ def asked_period(text: str, today: date) -> tuple[date, date] | None:
     year = _YEAR.search(low)
     ranged = bool(n_months or _QUARTER.search(low) or _HALF_YEAR.search(low) or year)
     month_said = bool(_LAST.search(low) or _THIS.search(low) or names or ranged)
-    if not (_ASK.search(low) or (_SUMMARY.search(low) and month_said)):
+    cost = asked_cost(low)
+    if not (cost or _ASK.search(low) or (_SUMMARY.search(low) and month_said)):
         return None
 
     if _HALF_YEAR.search(low):
@@ -143,6 +158,8 @@ def asked_period(text: str, today: date) -> tuple[date, date] | None:
     if names and not _LAST.search(low):
         start = _named_month(names[0], today)
         return _month(start.year, start.month)
+    if cost and not _LAST.search(low):
+        return _month(today.year, today.month)
     first = today.replace(day=1) - timedelta(days=1)
     return _month(first.year, first.month)
 
@@ -209,14 +226,19 @@ def _medicines(db: Session, profile: CareProfile, start: date, end: date) -> dic
     }
 
 
-def _spending(
+COST_KINDS = {"medicine": "Medicine", "appointment": "Appointment", "insurance": "Insurance", "task": "Task"}
+
+
+def cost_items(
     db: Session, profile: CareProfile, start: date, end: date, codes: set[str]
-) -> dict[str, Any] | None:
+) -> list[dict[str, Any]] | None:
+    """Every cost in the period, newest first: medicines bought, appointment fees, insurance renewals and task
+    costs. A kind the member may not view is left out; None when they may view none."""
     lo, hi = _utc_range(profile, start, end)
     items: list[dict[str, Any]] = []
-    shown = []
+    shown = False
     if "medicines.view" in codes:
-        shown.append("medicines")
+        shown = True
         for m in db.execute(
             select(Medicine).where(Medicine.care_profile_id == profile.id, _between(Medicine.created_at, lo, hi))
         ).scalars():
@@ -227,7 +249,7 @@ def _spending(
                 items.append({"kind": "medicine", "label": m.display_name, "amount": amount,
                               "date": _local_day(profile, m.created_at)})
     if "appointments.view" in codes:
-        shown.append("appointments")
+        shown = True
         for a in db.execute(
             select(Appointment).where(
                 Appointment.care_profile_id == profile.id,
@@ -240,7 +262,7 @@ def _spending(
                 items.append({"kind": "appointment", "label": f"Visit: {a.provider}", "amount": _money(a.fee),
                               "date": a.scheduled_date})
     if "reports.view" in codes:
-        shown.append("insurance")
+        shown = True
         for p in db.execute(
             select(InsurancePolicy).where(
                 InsurancePolicy.family_id == profile.family_id,
@@ -252,19 +274,53 @@ def _spending(
             if p.premium:
                 items.append({"kind": "insurance", "label": f"Insurance: {p.insurer}", "amount": _money(p.premium),
                               "date": p.last_renewed_on})
+    if "tasks.view" in codes:
+        shown = True
+        for t in db.execute(
+            select(Task).where(
+                Task.family_id == profile.family_id,
+                (Task.care_profile_id == profile.id) | Task.care_profile_id.is_(None),
+                Task.cost.is_not(None),
+                _between(func.coalesce(Task.due_at, Task.created_at), lo, hi),
+            )
+        ).scalars():
+            if t.cost:
+                items.append({"kind": "task", "label": f"Task: {t.title}", "amount": _money(t.cost),
+                              "date": _local_day(profile, t.due_at or t.created_at)})
     if not shown:
         return None
-    by_kind = {k: sum((i["amount"] for i in items if i["kind"] == k), Decimal(0))
-               for k in ("medicine", "appointment", "insurance")}
-    items.sort(key=lambda i: -i["amount"])
-    return {
-        "total": sum(by_kind.values(), Decimal(0)),
-        "medicines": by_kind["medicine"] if "medicines" in shown else None,
-        "appointments": by_kind["appointment"] if "appointments" in shown else None,
-        "insurance": by_kind["insurance"] if "insurance" in shown else None,
-        "items": items[:MAX_LIST],
-        "item_count": len(items),
-    }
+    items.sort(key=lambda i: (i["date"], i["label"]), reverse=True)
+    return items
+
+
+_SECTIONS = (("medicine", "medicines", "medicines.view"), ("appointment", "appointments", "appointments.view"),
+             ("insurance", "insurance", "reports.view"), ("task", "tasks", "tasks.view"))
+
+
+def _spending(
+    db: Session, profile: CareProfile, start: date, end: date, codes: set[str]
+) -> dict[str, Any] | None:
+    items = cost_items(db, profile, start, end, codes)
+    if items is None:
+        return None
+    out: dict[str, Any] = {"total": sum((i["amount"] for i in items), Decimal(0))}
+    for kind, key, code in _SECTIONS:
+        out[key] = sum((i["amount"] for i in items if i["kind"] == kind), Decimal(0)) if code in codes else None
+    biggest = sorted(items, key=lambda i: -i["amount"])
+    return {**out, "items": biggest[:MAX_LIST], "item_count": len(items)}
+
+
+def cost_reply(card: dict[str, Any]) -> str:
+    """"Total cost for Lakshmi Doe in October 2026: ₹13,550 (medicines ₹750, ...)." from an analysis card."""
+    spend = card.get("spending")
+    if spend is None:
+        return "You don't have access to the family's costs. Ask the family manager to change your permissions."
+    who, when = card["parent"]["name"], card["period"]["label"]
+    if not spend["total"]:
+        return f"No costs were recorded for {who} in {when}."
+    parts = [f"{key} {_rupees(Decimal(str(spend[key])))}" for _, key, _ in _SECTIONS if spend.get(key)]
+    return (f"Total cost for {who} in {when}: {_rupees(Decimal(str(spend['total'])))} ({', '.join(parts)}). "
+            "Use Download on the card to get every item.")
 
 
 def _conversations(db: Session, profile: CareProfile, start: date, end: date) -> dict[str, Any]:
@@ -376,13 +432,14 @@ def _notes(db: Session, profile: CareProfile, start: date, end: date, codes: set
 
 
 def _rupees(value: Decimal) -> str:
-    n = int(value.quantize(Decimal(1)))
-    s = str(n)
+    paise = value.quantize(Decimal("0.01"))
+    whole, frac = divmod(paise, 1)
+    s = str(int(whole))
     if len(s) > 3:
         head, tail = s[:-3], s[-3:]
         head = re.sub(r"(\d)(?=(\d\d)+$)", r"\1,", head)
         s = f"{head},{tail}"
-    return f"₹{s}"
+    return f"₹{s}.{int(frac * 100):02d}" if frac else f"₹{s}"
 
 
 def _plural(n: int, word: str, many: str | None = None) -> str:
