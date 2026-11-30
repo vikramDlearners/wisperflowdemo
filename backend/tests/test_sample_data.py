@@ -1,0 +1,69 @@
+"""The demo seed's sample data: members with tasks, appointments, notes, and something in every week."""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.models.appointment import Appointment
+from app.models.health_note import HealthNote
+from app.models.membership import FamilyMember
+from app.models.parent_note import ParentNote
+from app.models.task import Task
+from app.models.user import User
+from app.sample_data import WEEKS_BACK, add_sample_data
+from app.services import care, families, tasks
+from app.services.health_notes import health_summary
+from app.services.weekly_summary import build_week
+
+
+def _family(db):
+    owner = User(email="owner@example.com", display_name="Owner")
+    db.add(owner)
+    db.commit()
+    family = families.create_family(db, owner, "Sample Family")
+    profile = care.create_care_profile(db, owner.id, family.id, "Parent", "Amma", "en", "Asia/Kolkata")
+    return owner, family, profile
+
+
+def test_every_past_week_has_data(db_session):
+    owner, family, profile = _family(db_session)
+    assert add_sample_data(db_session, owner, profile)
+    now = datetime.now(timezone.utc)
+    for back in range(WEEKS_BACK):
+        week = build_week(db_session, profile, now, end=(now - timedelta(weeks=back, days=1)).date())
+        assert week.taken > 0 and week.checkin_days > 0 and week.fine_days > 0, back
+        readings = db_session.execute(select(HealthNote.label).where(
+            HealthNote.kind == "reading",
+            HealthNote.recorded_at >= now - timedelta(weeks=back + 1, days=1),
+            HealthNote.recorded_at < now - timedelta(weeks=back, days=1),
+        )).scalars().all()
+        assert {"bp", "sugar"} <= set(readings), back
+
+
+def test_members_get_tasks_and_finish_some(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    members = db_session.execute(select(FamilyMember).where(FamilyMember.family_id == family.id)).scalars().all()
+    assert len(members) == 5
+    rows = tasks.list_tasks(db_session, owner.id, family.id)
+    assert {t.assigned_to_user_id for t in rows} == {m.user_id for m in members if m.relationship != "mother"}
+    done = [t for t in rows if t.status == "DONE"]
+    assert done and set(tasks.completions(db_session, rows)) == {t.id for t in done}
+    assert any(t.status == "OPEN" for t in rows)
+
+
+def test_appointments_notes_and_health(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    visits = db_session.execute(select(Appointment).where(Appointment.family_id == family.id)).scalars().all()
+    assert {v.status for v in visits} == {"completed", "scheduled"}
+    assert db_session.execute(select(ParentNote)).scalars().all()
+    assert {"Sugar (diabetes)", "BP"} <= set(health_summary(db_session, profile).conditions)
+
+
+def test_second_run_adds_nothing(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    count = len(db_session.execute(select(Task)).scalars().all())
+    assert not add_sample_data(db_session, owner, profile)
+    assert len(db_session.execute(select(Task)).scalars().all()) == count

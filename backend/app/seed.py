@@ -1,13 +1,16 @@
 """Demo seed data (synthetic only). Run after migrations: `python -m app.seed` from the backend folder.
 
-Creates one demo caregiver, one family, one parent care profile and one medicine.
-Safe to re-run: it exits without changes if the demo caregiver already exists.
+Creates one demo caregiver, one family, one parent care profile and one medicine, then adds eight weeks
+of sample data (app/sample_data.py). Safe to re-run: each part is skipped when it is already there.
 """
 
 from sqlalchemy import select
 
 from app.core.db import SessionLocal
+from app.models.care_profile import CareProfile
+from app.models.family import Family
 from app.models.user import User
+from app.sample_data import add_sample_data
 from app.services import care
 from app.services import families
 
@@ -20,7 +23,18 @@ def seed() -> None:
     try:
         existing = db.execute(select(User).where(User.email == DEMO_EMAIL)).scalar_one_or_none()
         if existing is not None:
-            print("Demo data already present; nothing to do.")
+            family = db.execute(
+                select(Family).where(Family.created_by_user_id == existing.id).order_by(Family.created_at)
+            ).scalars().first()
+            profile = family and db.execute(
+                select(CareProfile).where(CareProfile.family_id == family.id).order_by(CareProfile.created_at)
+            ).scalars().first()
+            if profile is None:
+                print("Demo user has no family; nothing to do.")
+            elif add_sample_data(db, existing, profile):
+                print(f"Added weekly sample data to family {family.id}.")
+            else:
+                print("Demo data already present; nothing to do.")
             return
         caregiver = User(email=DEMO_EMAIL, display_name=DEMO_NAME)
         db.add(caregiver)
@@ -39,7 +53,8 @@ def seed() -> None:
             instructions_text="Take after breakfast (synthetic example)",
             quantity_remaining=30,
         )
-        print(f"Seeded family {family.id} with care profile {profile.id}.")
+        add_sample_data(db, caregiver, profile)
+        print(f"Seeded family {family.id} with care profile {profile.id} and weekly sample data.")
     finally:
         db.close()
 

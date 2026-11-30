@@ -1,0 +1,249 @@
+"""Weekly sample data for the demo family (synthetic only).
+
+`add_sample_data` gives a family eight weeks of history and two weeks ahead: three more members,
+two more medicines with doses, BP and sugar readings, check-ins, "I'm fine" taps, meals, notes for
+the parent, appointments with doctor notes, and tasks assigned to the members. Every name and email
+is made up. It runs once per family: a second run finds the sample members and changes nothing.
+"""
+
+import random
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.activity import ActivityLog
+from app.models.care_profile import CareProfile
+from app.models.checkin import ChatMessage, HealthCheckin
+from app.models.daily_fine import DailyFine
+from app.models.dose import MedicineDose
+from app.models.health_note import HealthNote
+from app.models.meal import MealLog
+from app.models.membership import FamilyMember
+from app.models.parent_note import ParentNote
+from app.models.role import Role
+from app.models.task import Task
+from app.models.user import User
+from app.services import appointments, care, families, reminders
+
+WEEKS_BACK = 8
+MARKER_EMAIL = "priya.sample@example.com"
+
+MEMBERS = [
+    ("priya.sample@example.com", "Priya Sample", "daughter", "Caregiver"),
+    ("arjun.sample@example.com", "Arjun Sample", "son", "Caregiver"),
+    ("meena.sample@example.com", "Meena Sample (helper)", "other", "Viewer"),
+]
+PARENT_EMAIL = "amma.sample@example.com"
+
+MEDICINES = [
+    ("Metformin 500 mg (sample)", "Sugar", "After breakfast and after dinner", ["08:30", "20:30"]),
+    ("Amlodipine 5 mg (sample)", "BP", "One in the morning", ["09:00"]),
+]
+
+TASKS = [
+    ("Pick up medicine refill", Decimal("640.00")),
+    ("Book the blood test", None),
+    ("Call Amma in the evening", None),
+    ("Buy fruits and vegetables", Decimal("350.00")),
+    ("Pay the electricity bill", Decimal("1200.00")),
+    ("Take Amma for a walk", None),
+    ("Check the BP machine battery", Decimal("90.00")),
+    ("Sort the weekly pill box", None),
+    ("Bring the old reports to the clinic", None),
+]
+
+VISITS = [
+    (-53, "Dr Rao (sample)", "Sugar checkup", "Fasting sugar 168. Sugar is there. Continue Metformin."),
+    (-39, "City Eye Clinic (sample)", "Eye check", "Mild cataract, review in 6 months."),
+    (-25, "Dr Rao (sample)", "BP follow-up", "Doctor said BP is high. Start Amlodipine 5 mg. Less salt."),
+    (-11, "Dr Iyer (sample)", "Knee pain", "Low vitamin D. Start supplements, light exercise."),
+    (4, "Dr Rao (sample)", "Monthly checkup", None),
+    (12, "Sample Diagnostics", "HbA1c blood test", None),
+]
+
+FEELINGS = [
+    "Feeling good today", "Slight knee pain in the morning", "Slept well", "A little tired",
+    "Feeling fresh after the walk", "Mild headache, better after rest", "All fine",
+]
+NOTES = [
+    "Remind Amma to drink more water",
+    "Amma likes ragi dosa for breakfast",
+    "Keep the evening walk to 20 minutes",
+    "Ask the doctor about the knee pain",
+    "Amma wants to visit the temple on Sunday",
+    "New BP machine is in the cupboard",
+    "Less salt in dinner this week",
+    "Video call with the grandchildren on Saturday",
+]
+MEALS = {
+    "breakfast": ["Idli and sambar", "Ragi dosa", "Upma", "Oats with milk"],
+    "lunch": ["Rice, dal and beans poriyal", "Chapati and vegetable curry", "Curd rice and salad"],
+    "dinner": ["Chapati and dal", "Vegetable soup and dosa", "Millet khichdi"],
+}
+
+
+def _at(day: date, hhmm: str, tz: ZoneInfo) -> datetime:
+    return datetime.combine(day, time.fromisoformat(hhmm), tz)
+
+
+def _role(db: Session, family_id: str, name: str) -> Role:
+    return db.execute(select(Role).where(Role.family_id == family_id, Role.name == name)).scalar_one()
+
+
+def _log(db, family_id, actor_id, action, kind, object_id, at, meta=None) -> None:
+    db.add(ActivityLog(family_id=family_id, actor_id=actor_id, action=action, object_type=kind,
+                       object_id=object_id, created_at=at, metadata_json=meta))
+
+
+def _members(db: Session, owner: User, profile: CareProfile) -> tuple[list[User], User]:
+    people = []
+    for email, name, relationship, role in MEMBERS:
+        families.add_member(db, owner.id, profile.family_id, email, _role(db, profile.family_id, role).id,
+                            display_name=name, relationship=relationship)
+        people.append(db.execute(select(User).where(User.email == email)).scalar_one())
+    if profile.linked_member_id is None and profile.linked_user_id is None:
+        families.add_member(db, owner.id, profile.family_id, PARENT_EMAIL, _role(db, profile.family_id, "Parent").id,
+                            display_name=profile.display_name, relationship="mother", care_profile_id=profile.id)
+        parent = db.execute(select(User).where(User.email == PARENT_EMAIL)).scalar_one()
+        profile.linked_user_id = parent.id
+        db.commit()
+    else:
+        parent = db.get(User, profile.linked_user_id) if profile.linked_user_id else owner
+    return people, parent
+
+
+def _medicines(db: Session, owner: User, profile: CareProfile) -> list[tuple[str, list[str]]]:
+    made = []
+    for name, purpose, how, times in MEDICINES:
+        med = care.create_medicine(db, owner.id, profile.family_id, profile.id, name,
+                                   instructions_text=how, quantity_remaining=40)
+        med.purpose = purpose
+        reminders.set_reminder_times(db, owner.id, profile.family_id, med.id, times)
+        made.append((med.id, times))
+    db.commit()
+    return made
+
+
+def _daily(db, rnd, profile, parent, owner, medicines, days, tz) -> None:
+    for i, day in enumerate(days):
+        recent = i >= len(days) - 14
+        for med_id, times in medicines:
+            for slot in times:
+                roll = rnd.random()
+                miss = 0.16 if recent and slot == "20:30" else 0.07
+                status = "not_taken" if roll < miss else "skipped" if roll < miss + 0.03 else "taken"
+                db.add(MedicineDose(family_id=profile.family_id, care_profile_id=profile.id, medicine_id=med_id,
+                                    dose_date=day, slot=slot, status=status, source="chatbot",
+                                    recorded_at=_at(day, slot, tz) + timedelta(minutes=rnd.randint(5, 50)),
+                                    recorded_by_user_id=parent.id))
+        if rnd.random() < 0.85:
+            feeling = rnd.choice(FEELINGS)
+            checkin = HealthCheckin(family_id=profile.family_id, care_profile_id=profile.id,
+                                    parent_user_id=parent.id, checkin_date=day, step="done", health_text=feeling,
+                                    urgent=rnd.random() < 0.04, started_at=_at(day, "08:00", tz),
+                                    updated_at=_at(day, "08:10", tz))
+            db.add(checkin)
+            db.flush()
+            for seq, (sender, text) in enumerate([("bot", "Good morning! How are you feeling today?"),
+                                                  ("parent", feeling)], start=1):
+                db.add(ChatMessage(checkin_id=checkin.id, sender=sender, text=text, language="en", seq=seq,
+                                   created_at=_at(day, "08:00", tz) + timedelta(minutes=seq)))
+            for meal, hhmm in (("breakfast", "09:30"), ("lunch", "13:30"), ("dinner", "20:00")):
+                db.add(MealLog(family_id=profile.family_id, care_profile_id=profile.id, checkin_id=checkin.id,
+                               log_date=day, meals=meal, text=rnd.choice(MEALS[meal]),
+                               recorded_at=_at(day, hhmm, tz), recorded_by_user_id=parent.id))
+        if rnd.random() < 0.7:
+            db.add(DailyFine(family_id=profile.family_id, care_profile_id=profile.id, day=day,
+                             asked_at=_at(day, "10:00", tz), fine_at=_at(day, "10:05", tz)))
+        if i % 2 == 0:
+            top = 128 + (i // 7) * 2 + rnd.randint(-4, 6)
+            low = 80 + rnd.randint(-3, 6)
+            db.add(HealthNote(family_id=profile.family_id, care_profile_id=profile.id, kind="reading", label="bp",
+                              value=f"{top}/{low}", value_num=top, value_num2=low, source="family",
+                              source_text=f"BP {top}/{low}", recorded_by_user_id=owner.id,
+                              recorded_at=_at(day, "07:30", tz)))
+        if i % 3 == 0:
+            sugar = rnd.randint(125, 190)
+            db.add(HealthNote(family_id=profile.family_id, care_profile_id=profile.id, kind="reading",
+                              label="sugar", value=str(sugar), value_num=sugar, source="chat",
+                              source_text=f"Sugar {sugar}", recorded_by_user_id=parent.id,
+                              recorded_at=_at(day, "07:45", tz)))
+    db.commit()
+
+
+def _visits(db, owner, profile, people, today, tz) -> None:
+    for offset, provider, reason, doctor_notes in VISITS:
+        day = today + timedelta(days=offset)
+        before = set(db.execute(select(HealthNote.id).where(HealthNote.care_profile_id == profile.id)).scalars())
+        made = appointments.create_appointment(
+            db, owner.id, profile.family_id, profile.id, day, "10:30", provider, reason,
+            notes="Carry the old reports (sample)", location="Sample Clinic, MG Road", fee=Decimal("500.00"),
+            doctor_notes=doctor_notes, responsible_user_id=people[offset % 2].id,
+        )
+        if offset < 0:
+            made.status = "completed"
+        booked = min(_at(day - timedelta(days=10), "18:00", tz), datetime.now(tz))
+        for row in db.execute(select(ActivityLog).where(ActivityLog.object_id == made.id)).scalars():
+            row.created_at = booked
+        for note in db.execute(select(HealthNote).where(HealthNote.care_profile_id == profile.id)).scalars():
+            if note.id not in before:
+                note.recorded_at = _at(day, "11:00", tz)
+    db.commit()
+
+
+def _tasks(db, rnd, owner, profile, people, today, tz) -> None:
+    assignees = [owner, *people]
+    week_start = today - timedelta(days=today.weekday())
+    for week in range(-WEEKS_BACK, 2):
+        start = week_start + timedelta(weeks=week)
+        for n in range(3):
+            title, cost = TASKS[(week * 3 + n) % len(TASKS)]
+            who = assignees[(week + n) % len(assignees)]
+            created = min(_at(start, "09:00", tz) + timedelta(days=n), datetime.now(tz))
+            due = created + timedelta(days=rnd.randint(1, 4))
+            done = due.date() < today and rnd.random() < 0.85
+            task = Task(family_id=profile.family_id, care_profile_id=profile.id, title=title,
+                        description="Sample task", assigned_to_user_id=who.id, due_at=due,
+                        priority="high" if n == 0 else "normal", cost=cost,
+                        status="DONE" if done else ("IN_PROGRESS" if week == 0 and n == 0 else "OPEN"),
+                        created_by_user_id=owner.id, created_at=created, updated_at=created)
+            db.add(task)
+            db.flush()
+            _log(db, profile.family_id, owner.id, "task.created", "task", task.id, created, {"title": title})
+            _log(db, profile.family_id, owner.id, "task.assigned", "task", task.id, created, {"assignee": who.id})
+            if done:
+                finished = due - timedelta(hours=rnd.randint(1, 20))
+                task.updated_at = finished
+                _log(db, profile.family_id, who.id, "task.status_changed", "task", task.id, finished,
+                     {"status": "DONE"})
+    db.commit()
+
+
+def _notes(db, owner, profile, people, today, tz) -> None:
+    writers = [owner, *people]
+    for week in range(WEEKS_BACK):
+        day = today - timedelta(weeks=week, days=2)
+        db.add(ParentNote(family_id=profile.family_id, care_profile_id=profile.id,
+                          created_by_user_id=writers[week % len(writers)].id, text=NOTES[week % len(NOTES)],
+                          created_at=_at(day, "18:00", tz)))
+    db.commit()
+
+
+def add_sample_data(db: Session, owner: User, profile: CareProfile) -> bool:
+    """Add the weekly sample data to `profile`'s family. Returns False when it is already there."""
+    if db.execute(select(User).where(User.email == MARKER_EMAIL)).scalar_one_or_none() is not None:
+        return False
+    tz = ZoneInfo(profile.timezone or "Asia/Kolkata")
+    today = datetime.now(tz).date()
+    rnd = random.Random(7)
+    people, parent = _members(db, owner, profile)
+    medicines = _medicines(db, owner, profile)
+    days = [today - timedelta(days=d) for d in range(WEEKS_BACK * 7, 0, -1)]
+    _daily(db, rnd, profile, parent, owner, medicines, days, tz)
+    _visits(db, owner, profile, people, today, tz)
+    _tasks(db, rnd, owner, profile, people, today, tz)
+    _notes(db, owner, profile, people, today, tz)
+    return True
