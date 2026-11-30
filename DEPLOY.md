@@ -173,8 +173,9 @@ chmod 600 .env
 
 ## 5. Set up how the site is served
 
-`docker-compose.yml` is written for a laptop. It serves the site on port 3000, and its links point
-at `http://localhost:3000`. To change this on the server without editing tracked files, create
+`docker-compose.yml` is written for a laptop. It serves the site on port 3000. Its links use
+`PUBLIC_SCHEME` and `PUBLIC_HOST` from `.env` (step 4), and point at `http://localhost:3000` when
+those are missing. To change the ports on the server without editing tracked files, create
 `docker-compose.override.yml`. Docker Compose loads it automatically, next to
 `docker-compose.yml`.
 
@@ -193,9 +194,6 @@ services:
 
   backend:
     restart: unless-stopped
-    environment:
-      LOGIN_LINK_BASE_URL: ${PUBLIC_SCHEME}://${PUBLIC_HOST}/auth/verify
-      PARENT_INVITE_BASE_URL: ${PUBLIC_SCHEME}://${PUBLIC_HOST}/parent/accept-invite
 
   frontend:
     restart: unless-stopped
@@ -272,9 +270,6 @@ services:
 
   backend:
     restart: unless-stopped
-    environment:
-      LOGIN_LINK_BASE_URL: ${PUBLIC_SCHEME}://${PUBLIC_HOST}/auth/verify
-      PARENT_INVITE_BASE_URL: ${PUBLIC_SCHEME}://${PUBLIC_HOST}/parent/accept-invite
 
   frontend:
     restart: unless-stopped
@@ -505,7 +500,7 @@ docker compose up -d --build
 | A blank page after an update | The browser cached the old files | Reload with `Ctrl+Shift+R` |
 | The microphone or video call does nothing | The site is on `http://` | Use Option B (HTTPS) |
 | "Copy link" does nothing | Same: clipboard access needs `https://` | Use Option B, or select and copy the link by hand |
-| Invite links point to `localhost` | `PUBLIC_HOST` is missing in `.env`, or the override file wasn't loaded | Check step 5's `docker compose config` output, then `docker compose up -d` |
+| Invite links point to `localhost` | `PUBLIC_HOST` is missing in `.env`, or `.env` is not next to `docker-compose.yml` | Check step 5's `docker compose config` output, then `docker compose up -d` |
 | AI answers say "not set up" | `GEMINI_API_KEY` is empty | Add the key to `.env`, then `docker compose up -d backend` |
 | The certificate expired (after 2 years) | The self-signed certificate is valid for 730 days | Repeat step B.1, then `docker compose restart frontend` |
 | The IP address changed | Links and the certificate still name the old IP | Update `PUBLIC_HOST` in `.env`. For Option B, repeat B.1. Then `docker compose up -d` |

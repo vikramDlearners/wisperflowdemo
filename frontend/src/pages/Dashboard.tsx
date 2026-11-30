@@ -32,6 +32,7 @@ import { formatDay as formatInsuranceDay, renewalState, renewalText, typeLabel }
 import { canRecord, doseLabel, slotName, sortDoses } from "../doses";
 import { formatPrice } from "../medicineImage";
 import { isChild } from "../lib/constants";
+import { copyText } from "../lib/copy";
 
 // Family dashboard: GET /api/families/{familyId}/dashboard, optionally scoped
 // to one parent with care_profile_id.
@@ -489,7 +490,7 @@ export default function Dashboard() {
         await navigator.share({ title: "CareCircle update", text });
         return;
       }
-      await navigator.clipboard.writeText(text);
+      if (!(await copyText(text))) throw new Error("copy failed");
       setShareNote("Update copied. Paste it into any chat or email.");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;

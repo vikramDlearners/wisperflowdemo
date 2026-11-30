@@ -4,6 +4,7 @@ import "../care-circle.css";
 import WorkspaceLayout from "../components/WorkspaceLayout";
 import ProfilePicker, { useCareProfiles } from "../components/ProfilePicker";
 import { ApiError, fetchAuthedBlob, medicalFile, type DocKind, type MedicalDocOut, type MedicalLinkOut } from "../api";
+import { copyText } from "../lib/copy";
 
 // Every prescription, lab report, scan and discharge summary in one place, searchable, with a time-limited
 // link a new doctor can open without an account.
@@ -146,7 +147,7 @@ function Links({ familyId, profileId }: { familyId: string; profileId: string })
                   <p className="pp-muted">Works until {day(l.expires_at)}</p>
                 </div>
                 <div className="cc-actions">
-                  <button type="button" className="pp-btn pp-btn-ghost" onClick={() => void navigator.clipboard?.writeText(url)}>
+                  <button type="button" className="pp-btn pp-btn-ghost" onClick={() => void copyText(url).then((ok) => ok || window.prompt("Copy this link:", url))}>
                     Copy
                   </button>
                   <button type="button" className="pp-btn pp-btn-ghost" onClick={() => void revoke(l.id)}>

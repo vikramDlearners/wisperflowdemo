@@ -27,8 +27,9 @@ services:
     environment:
       DATABASE_URL: postgresql://carecircle:carecircle@db:5432/carecircle
       SECRET_KEY: ${SECRET_KEY:-local-demo-secret-change-me}
-      LOGIN_LINK_BASE_URL: http://localhost:3000/auth/verify
-      PARENT_INVITE_BASE_URL: http://localhost:3000/parent/accept-invite
+      # Links in invites and sign-in emails use the address in .env (PUBLIC_SCHEME, PUBLIC_HOST), or this laptop.
+      LOGIN_LINK_BASE_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost:3000}/auth/verify
+      PARENT_INVITE_BASE_URL: ${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost:3000}/parent/accept-invite
       # Demo login: the one-time code is always 123456 (no email server needed).
       DEV_FIXED_OTP: ${DEV_FIXED_OTP:-123456}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

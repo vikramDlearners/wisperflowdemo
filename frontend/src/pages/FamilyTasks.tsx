@@ -4,6 +4,7 @@ import { ApiError, auth, families, fetchAuthedBlob, members, taskLinks, tasks } 
 import type { MemberOut, TaskOut } from "../api";
 import WorkspaceLayout from "../components/WorkspaceLayout";
 import "../tasks.css";
+import { copyText } from "../lib/copy";
 
 interface FamilyTasksProps {
   familyId: string;
@@ -261,12 +262,8 @@ export default function FamilyTasks({ familyId }: FamilyTasksProps) {
       const url = `${window.location.origin}${link.path}`;
       const until = new Date(link.expires_at).toLocaleDateString();
       setShared((s) => ({ ...s, [task.id]: true }));
-      try {
-        await navigator.clipboard.writeText(url);
-        setToast({ text: `Link copied. Anyone with it can open this task until ${until}.` });
-      } catch {
-        window.prompt("Copy this link:", url);
-      }
+      if (await copyText(url)) setToast({ text: `Link copied. Anyone with it can open this task until ${until}.` });
+      else window.prompt("Copy this link:", url);
     });
 
   const turnOffLink = (task: TaskOut) =>
