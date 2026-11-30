@@ -6,6 +6,7 @@
 
 BEGIN;
 
+
 -- Data for Name: users; Type: TABLE DATA; Schema: public; Owner: -
 
 INSERT INTO public.users (id, email, phone, display_name, status, created_at, role, other_role) VALUES ('769614e8-4733-4ad0-949a-c5e3b8216e1d', 'demo.caregiver@example.com', NULL, 'Demo Caregiver', 'active', '2026-11-30 15:48:40.072651+00', NULL, NULL) ON CONFLICT DO NOTHING;
@@ -128,6 +129,15 @@ INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, 
 INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('0875ecfb-98b8-4672-86dd-0ddaa7d93552', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'insurance.added', 'insurance', 'd6fe1c72-266a-417c-874c-46dc6bd2c6f0', '2026-11-30 15:48:40.673254+00', '{"insurer": "Sample General Insurance", "renewal_date": "2027-04-19"}') ON CONFLICT DO NOTHING;
 INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('89f8cd46-1598-4b1f-bc0c-84da7f52504a', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'insurance.added', 'insurance', 'ab2893ec-36e6-466e-92af-99a957e12089', '2026-11-30 15:48:40.681236+00', '{"insurer": "Sample Shield Insurance", "renewal_date": "2027-11-20"}') ON CONFLICT DO NOTHING;
 INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('deabd944-eda0-47e6-a754-9013ab80a468', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'insurance.added', 'insurance', 'f2bf06e1-65e8-47b3-8c2f-c26da183a2ca', '2026-11-30 15:48:40.688609+00', '{"insurer": "Sample Life & Health", "renewal_date": "2027-01-14"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('001b2636-6f95-40d0-979e-39f53b352ae4', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '4bf58d60-aa22-457e-b55e-faaafd3bd4a0', '2026-06-15 05:30:00+00', '{"kind": "discharge"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('c440cca6-dabd-4fbf-8a2e-dcb17d39f764', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '01f3191e-20e7-429a-95f8-776983a85f5e', '2026-10-08 05:30:00+00', '{"kind": "prescription"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('396d4816-66ae-43ec-be80-9961a3d20c84', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '3fab32d0-6091-4464-8435-1ed202c69e43', '2026-10-09 05:30:00+00', '{"kind": "lab"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('ad9ebf80-27df-4a7a-871d-872550fb83d2', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '5b90182b-237d-4c1d-8c5d-90ad80607c67', '2026-10-22 05:30:00+00', '{"kind": "scan"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('3bb6f1f6-47f9-4d31-a022-aa994d3ecc3f', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '67a95dd4-478e-4baa-9809-1cdc04ce3cb7', '2026-11-05 05:30:00+00', '{"kind": "prescription"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('8097c3a3-42b9-4971-a16b-d551919d2c0a', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '4ddeb82a-074c-4406-9f1f-d46279fe71ea', '2026-11-18 05:30:00+00', '{"kind": "lab"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('90c8266a-4eaf-45f6-91ff-c24087a19b1b', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '5c57dcc3-2469-4bf2-9427-4bd45d6d53fb', '2026-11-19 05:30:00+00', '{"kind": "prescription"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('9c90875f-1dc9-4594-a2f3-da7be06045ff', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', 'bbe665a0-4dea-455f-a7d5-7a86c9a29e6c', '2025-12-24 05:30:00+00', '{"kind": "insurance"}') ON CONFLICT DO NOTHING;
+INSERT INTO public.activity_logs (id, family_id, actor_id, action, object_type, object_id, created_at, metadata) VALUES ('17bf8e38-00b9-4294-ba33-1ff8778b3cf0', '30004306-cc9d-4252-bdfc-5c9d0ce63392', '769614e8-4733-4ad0-949a-c5e3b8216e1d', 'medical_file.added', 'medical_document', '84502798-e805-4bca-9383-0ab37ce00c3f', '2026-11-25 05:30:00+00', '{"kind": "lab"}') ON CONFLICT DO NOTHING;
 
 -- Data for Name: app_settings; Type: TABLE DATA; Schema: public; Owner: -
 
@@ -596,6 +606,45 @@ INSERT INTO public.meal_logs (id, family_id, care_profile_id, checkin_id, log_da
 INSERT INTO public.meal_logs (id, family_id, care_profile_id, checkin_id, log_date, meals, text, recorded_at, recorded_by_user_id) VALUES ('834257d1-7e39-4ba8-8729-5cc913bb2c73', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', '685c5b59-76a9-4a12-a5e5-3939204780e7', '2026-11-29', 'dinner', 'Vegetable soup and dosa', '2026-11-29 14:30:00+00', '2bddcae2-73fa-4e84-bb74-20d766a675f8') ON CONFLICT DO NOTHING;
 
 -- Data for Name: medical_documents; Type: TABLE DATA; Schema: public; Owner: -
+
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('4bf58d60-aa22-457e-b55e-faaafd3bd4a0', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'discharge', 'Discharge summary — Sample City Hospital (sample)', '2026-06-15', 'Admitted for giddiness and high BP
+Diagnosis: Hypertension, Type 2 diabetes mellitus
+BP on discharge 150/92 mmHg
+Advice: start Amlodipine 5 mg once daily, continue Metformin 500 mg twice daily
+Review in 2 weeks', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-06-15 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('01f3191e-20e7-429a-95f8-776983a85f5e', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'prescription', 'Prescription — Dr Rao, sugar (sample)', '2026-10-08', 'Metformin 500 mg, one after breakfast and one after dinner
+Diagnosis: Type 2 diabetes mellitus
+Advice: less sugar, walk 20 minutes daily
+Review after HbA1c test', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-10-08 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('3fab32d0-6091-4464-8435-1ed202c69e43', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'lab', 'HbA1c and lipid profile — Sample Diagnostics (sample)', '2026-10-09', 'HbA1c 7.4 %
+Fasting blood sugar 168 mg/dL
+Total cholesterol 212 mg/dL
+LDL cholesterol 138 mg/dL
+HDL cholesterol 44 mg/dL
+Triglycerides 180 mg/dL', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-10-09 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('5b90182b-237d-4c1d-8c5d-90ad80607c67', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'scan', 'Eye examination — City Eye Clinic (sample)', '2026-10-22', 'Both eyes: early (immature) cataract
+Intraocular pressure normal
+Advice: review in 6 months, no surgery needed now', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-10-22 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('67a95dd4-478e-4baa-9809-1cdc04ce3cb7', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'prescription', 'Prescription — Dr Rao, BP (sample)', '2026-11-05', 'Amlodipine 5 mg, one in the morning
+Atorvastatin 10 mg, one at night
+Continue Metformin 500 mg twice daily
+Diagnosis: Hypertension
+Advice: reduce salt', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-11-05 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('4ddeb82a-074c-4406-9f1f-d46279fe71ea', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'lab', 'Vitamin D and bone profile — Sample Diagnostics (sample)', '2026-11-18', 'Vitamin D (25-OH) 14 ng/mL (low)
+Serum calcium 8.6 mg/dL
+Serum phosphorus 3.2 mg/dL
+Advice: start Calcium with Vitamin D3', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-11-18 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('5c57dcc3-2469-4bf2-9427-4bd45d6d53fb', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'prescription', 'Prescription — Dr Iyer, knee (sample)', '2026-11-19', 'Calcium + Vitamin D3, one after lunch
+Diagnosis: Low vitamin D, knee pain
+Advice: light exercise, physiotherapy', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-11-19 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('bbe665a0-4dea-455f-a7d5-7a86c9a29e6c', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'insurance', 'Policy schedule — Sample Health Assurance (sample)', '2025-12-24', 'Senior Citizen Care (sample)
+Policy number SAMPLE-HLT-100231
+Sum insured Rs 5,00,000
+Cashless at network hospitals
+Waiting period for knee surgery is over', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2025-12-24 05:30:00+00') ON CONFLICT DO NOTHING;
+INSERT INTO public.medical_documents (id, family_id, care_profile_id, kind, title, doc_date, text, data, content_type, file_name, uploaded_by_user_id, created_at) VALUES ('84502798-e805-4bca-9383-0ab37ce00c3f', '30004306-cc9d-4252-bdfc-5c9d0ce63392', 'e3116582-2345-489c-bfac-3dc644251b1c', 'lab', 'HbA1c follow-up — Sample Diagnostics (sample)', '2026-11-25', 'HbA1c 6.9 %
+Fasting blood sugar 142 mg/dL
+Advice: sugar better controlled, continue Metformin', NULL, NULL, NULL, '769614e8-4733-4ad0-949a-c5e3b8216e1d', '2026-11-25 05:30:00+00') ON CONFLICT DO NOTHING;
 
 -- Data for Name: medical_share_links; Type: TABLE DATA; Schema: public; Owner: -
 
