@@ -196,3 +196,36 @@ def test_invite_needs_a_parent_member_and_the_permission(home, monkeypatch):
 
 def _deny(*_):
     raise family_chat.PermissionDenied("Missing permission: members.manage")
+
+
+def _health(home, deficiencies="", allergies=""):
+    from app.services.profile import get_care_profile_onboarding
+
+    fields = get_care_profile_onboarding(home["db"], home["mother"], create=True)
+    fields.deficiencies, fields.allergies = deficiencies, allergies
+    home["db"].commit()
+
+
+def test_food_ideas_use_the_parents_health_notes(home):
+    _health(home, deficiencies="Sugar (diabetes), BP", allergies="Peanuts")
+    out = home["ask"]("What can Amma eat for breakfast?").json()
+    assert out["reply"].startswith("For breakfast, Lakshmi Doe could have ")
+    assert "Go easy on sweets, sugary tea and fruit juice and pickles, papad and salty snacks." in out["reply"]
+    assert "I kept away from Peanuts, as Lakshmi Doe is allergic." in out["reply"]
+    assert "peanut" not in out["reply"].split("\n")[0]
+    assert out["destination"] == "care_profile.view"
+
+
+def test_gemini_gets_the_health_notes_for_food(home, monkeypatch):
+    _health(home, deficiencies="BP")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    prompts = []
+    monkeypatch.setattr(understanding, "ask_gemini", lambda p: prompts.append(p) or {"reply": "Idli.", "destination": None})
+    home["ask"]("Suggest dinner for Amma")
+    assert '"conditions": ["BP"]' in prompts[0] and "pickles, papad and salty snacks" in prompts[0]
+
+
+def test_food_needs_the_profile_permission(home, monkeypatch):
+    _health(home, deficiencies="BP")
+    monkeypatch.setattr(family_chat, "permission_codes_for", lambda *a: {"dashboard.view"})
+    assert home["ask"]("What can Amma eat for lunch?").json()["reply"] == family_chat.NO_ACCESS

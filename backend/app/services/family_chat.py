@@ -17,7 +17,7 @@ from app.models.care_profile import CareProfile
 from app.models.membership import FamilyMember
 from app.models.role import Role
 from app.models.user import User
-from app.services import monthly_analysis, understanding
+from app.services import health_notes, monthly_analysis, understanding
 from app.services.appointments import list_appointments
 from app.services.ask_help import DESTINATIONS
 from app.services.dashboard import CANCELLED, build_family_dashboard
@@ -49,6 +49,7 @@ PROMPT = """You are the CareCircle assistant. A family member asks about the par
 Rules:
 - Use only the facts below. If they do not hold the answer, say so plainly.
 - Do not give medical advice, diagnoses or dose changes: suggest asking the doctor.
+- For food, use health and food_ideas: suggest those foods, say what to go easy on, and never a food that breaks an allergy.
 - You cannot change anything or contact anyone. If they want to do something, choose the page where they can.
 - Never claim that something was added, changed or sent.
 - Plain text, short and friendly, in the language of the question. Use "- " for lists.
@@ -135,6 +136,13 @@ def collect_facts(db: Session, user_id: str, family_id: str, texts: list[str]) -
             for e in dash["emergencies"]
         ]
 
+    if "parent_profile.view" in codes and profile:
+        known = health_notes.health_summary(db, profile)
+        facts["health"] = {"allergies": known.allergies, "conditions": known.conditions}
+        if texts and health_notes.is_food_question(texts[0]):
+            advice = health_notes.food_ideas(db, profile, texts[0], datetime.now(timezone.utc))
+            facts["food_ideas"] = {"meal": advice.meal, "foods": advice.foods, "go_easy": advice.go_easy}
+
     if "appointments.view" in codes:
         facts["appointments"] = []
         if profile:
@@ -186,6 +194,22 @@ def _count(n: int, word: str) -> str:
 
 def _name(facts: dict) -> str:
     return facts["parent"]["display_name"] if "parent" in facts else "Your parent"
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _food(facts: dict) -> str:
+    advice, name = facts["food_ideas"], _name(facts)
+    if not advice["foods"]:
+        return f"I couldn't find a safe idea for {advice['meal']} in my list. Please ask {name}'s doctor."
+    lines = [f"For {advice['meal']}, {name} could have {_and(advice['foods'])}."]
+    if advice["go_easy"]:
+        lines.append(f"Go easy on {_and(advice['go_easy'])}.")
+    if facts["health"]["allergies"]:
+        lines.append(f"I kept away from {_and(facts['health']['allergies'])}, as {name} is allergic.")
+    return "\n".join(lines)
 
 
 def _doses(facts: dict) -> str:
@@ -328,6 +352,8 @@ def rule_reply(text: str, facts: dict[str, Any]) -> tuple[str, str | None]:
 
     if _has(low, "emergenc(?:y|ies)"):
         return about_parent(_emergencies, "activity.view")
+    if health_notes.is_food_question(text):
+        return (_food(facts), "care_profile.view") if "food_ideas" in facts else (NO_ACCESS, None)
     if _has(low, "appoint?ments?", "doctors?(?: visits?)?", "check-?ups?"):
         return (_appointments(facts), "appointments.view") if "appointments" in facts else (NO_ACCESS, None)
     if _has(low, "tasks?", "to-?dos?", "chores?"):
