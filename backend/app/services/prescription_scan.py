@@ -17,7 +17,7 @@ from app.core.config import settings
 from app.models.care_profile import CareProfile
 from app.models.medicine import Medicine
 from app.models.prescription_scan import MedicineReminder, PrescriptionScan
-from app.services import health_notes
+from app.services import gemini_quota, health_notes
 from app.services.activity import log_activity
 from app.services.errors import NotFound
 from app.services.notifications import notify
@@ -54,6 +54,10 @@ def scan_document(image_bytes: bytes, mime_type: str) -> dict[str, Any]:
     api_key = settings.gemini_api_key
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not configured")
+    try:
+        gemini_quota.take_call()
+    except gemini_quota.GeminiLimitReached:
+        raise PrescriptionScanUpstreamError("Gemini daily limit reached, try again tomorrow") from None
     body = {
         "contents": [
             {

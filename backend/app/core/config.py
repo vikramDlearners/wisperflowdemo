@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.5-flash"
+    gemini_daily_limit: int = 100
     elevenlabs_api_key: Optional[str] = None
     elevenlabs_stt_model: str = "scribe_v1"
     elevenlabs_tts_model: str = "eleven_multilingual_v2"

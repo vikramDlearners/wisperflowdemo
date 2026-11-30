@@ -26,6 +26,7 @@ from app.services.adapters.intent import (
 )
 from app.services.doses import DueDose
 from app.services.doses import MORNING, NIGHT, NOON
+from app.services import gemini_quota
 from app.services.prescription_scan import GEMINI_ENDPOINT, GEMINI_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -355,6 +356,7 @@ def _gemini_json(parts: list[dict[str, Any]]) -> dict[str, Any]:
     api_key = settings.gemini_api_key
     if not api_key:
         raise ValueError("GEMINI_API_KEY is not configured")
+    gemini_quota.take_call()
     body = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json"},

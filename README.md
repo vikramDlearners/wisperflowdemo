@@ -87,6 +87,7 @@ Open `backend\.env` in a text editor and fill in what you need:
 | `DEV_FIXED_OTP` | Set it to `123456` while testing, so you can sign in without receiving an email. | Recommended for testing |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Your email server, used to send sign-in codes and alerts. | No |
 | `GEMINI_API_KEY` | Google Gemini key. It powers the chat assistant, prescription reading and summaries. | No, but many smart features need it |
+| `GEMINI_DAILY_LIMIT` | The most Gemini calls the backend makes in one day (UTC). After that, smart features fall back to simple rules until the next day. Default `100`. | No |
 | `ELEVENLABS_API_KEY` | ElevenLabs key, used for the parent's voice (speech to text and text to speech). | No, but voice needs it |
 
 Then create the database tables, and if you like, add some sample data:
@@ -125,6 +126,18 @@ npm run dev
 Open **http://localhost:5173** in your browser. Sign in with your email address. If you set `DEV_FIXED_OTP=123456`, type `123456` as the code.
 
 To stop the app, press `Ctrl+C` in each window.
+
+### Sample logins
+
+`python -m app.seed` creates these made-up accounts, all in one family. Sign in with the email, then type `123456` as the code. This needs `DEV_FIXED_OTP=123456` in `backend\.env`.
+
+| Email | Name | Role |
+|-------|------|------|
+| `demo.caregiver@example.com` | Demo Caregiver | Family manager. Created the Demo Family. |
+| `priya.sample@example.com` | Priya Sample | Caregiver, the daughter |
+| `arjun.sample@example.com` | Arjun Sample | Caregiver, the son |
+| `meena.sample@example.com` | Meena Sample (helper) | Viewer, who can look but not change things |
+| `amma.sample@example.com` | Demo Parent (Amma) | Parent, who sees the simple parent chat |
 
 ### After pulling new code
 

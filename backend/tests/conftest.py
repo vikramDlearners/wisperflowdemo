@@ -30,6 +30,15 @@ test_engine = (
 TestingSessionLocal = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_gemini_quota():
+    from app.services import gemini_quota
+
+    gemini_quota.reset()
+    yield
+    gemini_quota.reset()
+
+
 @pytest.fixture()
 def db_session():
     Base.metadata.create_all(bind=test_engine)
