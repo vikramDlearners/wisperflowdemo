@@ -974,3 +974,103 @@ def test_urgent_words_win_over_a_photo_request(db_session, world):
 def test_photo_replies_name_the_medicine_in_every_language(key):
     for lang in ("en", "ta", "hi", "te", "ml", "kn"):
         assert "Dolo 650" in reply(key, lang, names="Dolo 650")
+
+
+# ---------- questions at the note step ("Is my health insurance still active?") ----------
+
+def _at_note(db, world):
+    engine.start_or_resume(db, world["ctx"], NOW)
+    engine.handle_parent_text(db, world["ctx"], "my knee hurts", NOW)
+    turn = engine.handle_parent_text(db, world["ctx"], "yes took both", NOW)
+    assert turn.checkin.step == "note"
+    return turn.checkin.health_text
+
+
+def _policy(db, world, renewal, **kw):
+    from app.models.insurance import InsurancePolicy
+
+    values = {"policy_type": "health", "insurer": "Sample Health", "plan_name": "Senior Care",
+              "care_profile_id": world["profile"].id, **kw}
+    db.add(InsurancePolicy(family_id=world["family_id"], renewal_date=renewal, **values))
+    db.commit()
+
+
+def test_insurance_question_answered_and_note_asked_again(db_session, world):
+    _policy(db_session, world, date(2026, 12, 16))
+    before = _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "Is my health insurance still active?", NOW)
+    assert turn.bot_messages == [reply("ins_active", "en", plan="Senior Care", day="16 Dec 2026"),
+                                 reply("note_ask", "en")]
+    assert turn.checkin.step == "note"
+    assert turn.checkin.health_text == before
+    assert not any("medicine" in m for m in turn.bot_messages)
+
+
+def test_insurance_past_renewal_names_who_renews_it(db_session, world):
+    _policy(db_session, world, date(2026, 11, 1), responsible_user_id=world["manager"].id)
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "is my insurance active", NOW)
+    assert turn.bot_messages[0] == reply("ins_lapsed", "en", plan="Senior Care", day="1 Nov 2026",
+                                         name=world["manager"].display_name)
+
+
+def test_insurance_question_names_a_kind(db_session, world):
+    _policy(db_session, world, date(2026, 12, 16))
+    _policy(db_session, world, date(2027, 3, 1), policy_type="life", plan_name="Term Life", care_profile_id=None)
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "What about my life insurance?", NOW)
+    assert turn.bot_messages[0] == reply("ins_active", "en", plan="Term Life", day="1 Mar 2027")
+
+
+def test_insurance_question_with_no_policies(db_session, world):
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "Is my insurance active?", NOW)
+    assert turn.bot_messages[0] == reply("ins_none", "en")
+
+
+def test_insurance_statement_is_still_a_note(db_session, world):
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "I lost my insurance card", NOW)
+    assert "I lost my insurance card" in turn.checkin.health_text
+    assert turn.checkin.step == "done"
+
+
+def test_unanswered_question_at_note_goes_to_family_without_listing_medicines(db_session, world):
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "Is my pension credited?", NOW)
+    assert turn.bot_messages[0].startswith("I don't know the answer to that. I've asked ")
+    assert turn.bot_messages[-1] == reply("note_ask", "en")
+    assert turn.checkin.step == "note"
+    assert "Is my pension credited?" in turn.checkin.health_text
+    assert not any("medicine" in m for m in turn.bot_messages)
+
+
+def test_unanswered_question_after_done_asks_anything_else(db_session, world):
+    _at_note(db_session, world)
+    engine.handle_parent_text(db_session, world["ctx"], "no", NOW)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "when will the gas cylinder come", NOW)
+    assert turn.bot_messages[-1] == reply("anything_else", "en")
+    assert turn.checkin.step == "done"
+
+
+def test_unanswered_question_without_family(db_session, world):
+    _without_family(db_session, world)
+    _at_note(db_session, world)
+    turn = engine.handle_parent_text(db_session, world["ctx"], "Is my pension credited?", NOW)
+    assert turn.bot_messages[0] == reply("question_alone", "en")
+
+
+@pytest.mark.parametrize("text,asks", [
+    ("Is my pension credited?", True), ("how do I renew it", True), ("पेंशन कब आएगी", True),
+    ("I slept badly", False), ("my knee hurts", False), ("ok", False),
+])
+def test_is_question(text, asks):
+    from app.services.understanding import is_question
+
+    assert is_question(text) is asks
+
+
+@pytest.mark.parametrize("language", ["en", "ta", "hi", "te", "ml", "kn"])
+def test_question_replies_translated(language):
+    for key in ("ins_active", "ins_lapsed", "ins_lapsed_alone", "ins_none", "question_shared", "question_alone"):
+        assert key in TEMPLATES[language], (language, key)

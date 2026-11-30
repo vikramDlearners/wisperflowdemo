@@ -66,6 +66,7 @@ from app.services.understanding import (
     is_bare_yes,
     is_medicine_confusion,
     is_photo_request,
+    is_question,
     is_urgent,
     named_medicines,
     photo_offer_answer,
@@ -1091,6 +1092,11 @@ def handle_parent_text(db: Session, ctx: ParentContext, text: str, now: datetime
         _set_step(db, ctx, checkin, MEDICINES, now)
         msgs = _handle_medicines(db, ctx, checkin, text, now,
                                  remaining=_remaining(db, ctx, now, volunteered=True), from_done=True)
+    elif is_question(text) and not is_urgent(text):
+        # After the medicines are done, "Is my pension credited?" is asked of the family, not told to them:
+        # pass it on and ask the note question (or "anything else?") again, without listing the doses again.
+        msgs = _pass_question_on(db, ctx, checkin, text, now)
+        msgs += [_say(ctx, "note_ask" if checkin.step == NOTE else "anything_else")]
     elif checkin.step == NOTE:
         msgs = _handle_note(db, ctx, checkin, text, now)
     elif is_closing(text) and not is_urgent(text):
@@ -1125,7 +1131,39 @@ def _asks(db: Session, ctx: ParentContext, checkin: HealthCheckin, text: str, no
             line = _say(ctx, key, time=format_time(a.start_time), reason=a.reason, provider=a.provider,
                         day=a.scheduled_date.strftime("%d %b").lstrip("0"))
         return _turn(db, ctx, checkin, [line] + _after_question(db, ctx, checkin, now))
+    if parent_asks.is_insurance_question(text) and is_question(text):
+        return _turn(db, ctx, checkin, _insurance_answer(db, ctx, text, now) + _after_question(db, ctx, checkin, now))
     return None
+
+
+def _insurance_answer(db: Session, ctx: ParentContext, text: str, now: datetime) -> list[str]:
+    policies = parent_asks.insurance_for(db, ctx, text)
+    if not policies:
+        return [_say(ctx, "ins_none")]
+    today = today_for(ctx.profile, now)
+    lines = []
+    for p in policies:
+        plan = p.plan_name or p.insurer
+        day = p.renewal_date.strftime("%d %b %Y").lstrip("0")
+        if p.renewal_date >= today:
+            lines.append(_say(ctx, "ins_active", plan=plan, day=day))
+            continue
+        name = parent_asks.responsible_name(db, p)
+        if name is None and other_members(db, ctx):
+            name = _family_names(db, ctx)
+        lines.append(_say(ctx, "ins_lapsed", plan=plan, day=day, name=name) if name
+                     else _say(ctx, "ins_lapsed_alone", plan=plan, day=day))
+    return lines
+
+
+def _pass_question_on(db: Session, ctx: ParentContext, checkin: HealthCheckin, text: str, now: datetime) -> list[str]:
+    """A question the check-in has no answer for: send it to the family instead of filing it as a health note,
+    and keep the check-in where it was."""
+    checkin.health_text = f"{checkin.health_text}\n{text}" if checkin.health_text else text
+    notify_family_update(db, ctx, checkin)
+    if not other_members(db, ctx):
+        return [_say(ctx, "question_alone")]
+    return [_say(ctx, "question_shared", family=_family_names(db, ctx))]
 
 
 # ---------- emergency button ----------

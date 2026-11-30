@@ -270,6 +270,23 @@ _QUESTION_CUES_NON_LATIN = (
 )
 
 
+_ASKS_EN = re.compile(
+    r"^(?:is|are|am|do|does|did|can|could|will|would|should|have|has|what|what's|whats|when|where|which|who"
+    r"|whose|why|how)\b"
+)
+
+
+def is_question(text: str) -> bool:
+    """True when the parent asks something ("Is my insurance active?") rather than tells something."""
+    normalised = (text or "").strip().lower().replace("’", "'")
+    if not normalised:
+        return False
+    if "?" in normalised or _ASKS_EN.match(normalised):
+        return True
+    padded = f" {normalised} "
+    return any(c in padded for c in _QUESTION_CUES_NON_LATIN)
+
+
 def is_medicine_question(text: str) -> bool:
     """True when the parent asks which medicines to take (now, tonight, today), in any parent language."""
     normalised = (text or "").strip().lower().replace("’", "'")

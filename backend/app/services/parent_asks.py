@@ -1,4 +1,5 @@
-"""Two spoken questions the check-in answers from the database: "When is my doctor visit?" and "Call my son".
+"""Spoken questions the check-in answers from the database: "When is my doctor visit?", "Is my insurance
+active?" and "Call my son".
 
 A call request names a relationship (son, daughter) or a family member's first name. The answer puts that
 member's number on the chat's call button; nothing is dialled for the parent.
@@ -8,10 +9,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.appointment import Appointment
+from app.models.insurance import InsurancePolicy
 from app.models.membership import FamilyMember
 from app.models.parent_onboarding_profile import ParentOnboardingProfile
 from app.models.user import User
@@ -60,6 +62,42 @@ def next_visit(db: Session, ctx: ParentContext, now: datetime) -> Appointment | 
             Appointment.scheduled_date >= today_for(ctx.profile, now),
         ).order_by(Appointment.scheduled_date, Appointment.start_time).limit(1)
     ).scalar_one_or_none()
+
+
+_INSURANCE_WORDS = re.compile(r"\b(?:insurance|insured|mediclaim|policy|policies)\b")
+_INSURANCE_NON_LATIN = ("இன்சூரன்ஸ்", "காப்பீடு", "बीमा", "इंश्योरेंस", "इंशुरेंस", "బీమా", "ఇన్సూరెన్స్",
+                        "ഇൻഷുറൻസ്", "ಇನ್ಶೂರೆನ್ಸ್", "ವಿಮೆ")
+_INSURANCE_TYPES = {"health": "health", "medical": "health", "mediclaim": "health", "life": "life",
+                    "accident": "accident"}
+
+
+def is_insurance_question(text: str) -> bool:
+    t = _plain(text)
+    return bool(_INSURANCE_WORDS.search(t)) or any(w in t for w in _INSURANCE_NON_LATIN)
+
+
+def insurance_for(db: Session, ctx: ParentContext, text: str) -> list[InsurancePolicy]:
+    """The parent's own and the family's policies, narrowed to the kind asked about.
+
+    "Is my insurance active?" names no kind: answer with health cover, which is what a parent usually means."""
+    policies = db.execute(
+        select(InsurancePolicy).where(
+            InsurancePolicy.family_id == ctx.family_id,
+            or_(InsurancePolicy.care_profile_id == ctx.profile.id, InsurancePolicy.care_profile_id.is_(None)),
+        ).order_by(InsurancePolicy.care_profile_id.is_(None), InsurancePolicy.renewal_date)
+    ).scalars().all()
+    words = set(re.findall(r"[a-z]+", _plain(text)))
+    kind = next((k for w, k in _INSURANCE_TYPES.items() if w in words), None)
+    if kind:
+        return [p for p in policies if p.policy_type == kind]
+    return [p for p in policies if p.policy_type == "health"] or list(policies)
+
+
+def responsible_name(db: Session, policy: InsurancePolicy) -> str | None:
+    if not policy.responsible_user_id:
+        return None
+    user = db.get(User, policy.responsible_user_id)
+    return user.display_name if user and user.display_name else None
 
 
 @dataclass
