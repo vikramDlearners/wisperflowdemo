@@ -322,29 +322,58 @@ def _ask_medicines(
     return [question, _say(ctx, "photo_offer")]
 
 
+def _photo_offer(db: Session, ctx: ParentContext, checkin: HealthCheckin, now: datetime) -> list[str]:
+    """"Do you want to see the medicines?" after today's medicines were listed, when one of them has a photo,
+    unless the parent already saw the photos or said no to them in this conversation."""
+    if _photos_settled(session_messages(db, checkin)) or not _with_photo(db, _listed_today(db, ctx, now)):
+        return []
+    return [_say(ctx, "photo_offer")]
+
+
+def _photos_settled(shown: list[ChatMessage]) -> bool:
+    for prev, m in zip(shown, shown[1:]):
+        if m.sender == "bot" and shows_photos(m.text):
+            return True
+        declined = m.sender == "parent" and photo_offer_answer(m.text) is False
+        if declined and prev.sender == "bot" and is_photo_offer(prev.text):
+            return True
+    return False
+
+
+def _listed_today(db: Session, ctx: ParentContext, now: datetime) -> list[DueDose]:
+    return [d for d in doses_today(db, ctx.profile, now) if d.status != "skipped"]
+
+
+def _photos_of(db: Session, ctx: ParentContext, doses: list[DueDose]) -> list[str]:
+    have = _with_photo(db, doses)
+    missing = [d.name for d in _unique(doses) if d.name not in have]
+    msgs: list[str] = []
+    if have:
+        msgs.append(_say(ctx, "photo_here", names=_names(have)))
+    if missing:
+        msgs.append(_say(ctx, "photo_missing", names=_names(missing)))
+    return msgs
+
+
 def _answer_photo_offer(
     db: Session, ctx: ParentContext, checkin: HealthCheckin, text: str, now: datetime
 ) -> list[str] | None:
-    """The reply when the parent's message answers the images question, else None. Then the doses are asked
-    about again: a "yes" to the images must never be recorded as medicines taken."""
-    if checkin.step != MEDICINES:
-        return None
+    """The reply when the parent's message answers the images question, else None. While the doses are being
+    asked about they are asked about again: a "yes" to the images must never be recorded as medicines taken.
+    Otherwise the conversation carries on where it was."""
     bot = [m.text for m in conversation(db, checkin) if m.sender == "bot"]
     if not bot or not is_photo_offer(bot[-1]):
         return None
     answer = photo_offer_answer(text)
-    remaining = _remaining(db, ctx, now)
-    if answer is None or not remaining:
+    if answer is None:
         return None
-    msgs: list[str] = []
-    if answer:
-        have = _with_photo(db, remaining)
-        missing = [d.name for d in _unique(remaining) if d.name not in have]
-        if have:
-            msgs.append(_say(ctx, "photo_here", names=_names(have)))
-        if missing:
-            msgs.append(_say(ctx, "photo_missing", names=_names(missing)))
-    return msgs + [_medicines_question(ctx, checkin, remaining)]
+    remaining = _remaining(db, ctx, now) if checkin.step == MEDICINES else []
+    if remaining:
+        return (_photos_of(db, ctx, remaining) if answer else []) + [_medicines_question(ctx, checkin, remaining)]
+    listed = _listed_today(db, ctx, now)
+    if not listed:
+        return None
+    return (_photos_of(db, ctx, listed) if answer else []) + _after_question(db, ctx, checkin, now)
 
 
 def _medicines_question(ctx: ParentContext, checkin: HealthCheckin, remaining: list[DueDose]) -> str:
@@ -1028,9 +1057,10 @@ def handle_parent_text(db: Session, ctx: ParentContext, text: str, now: datetime
     if is_medicine_question(text) and not is_urgent(text):
         # A question about today's medicines: answer it from the database; record and share nothing.
         # If the parent named a part of the day ("the morning medicine"), narrow the answer to it.
+        # Then offer their photos; the step's own question waits for the answer to that.
         part = named_day_part(text)
-        return _turn(db, ctx, checkin,
-                     _schedule_answer(db, ctx, now, part=part) + _after_question(db, ctx, checkin, now))
+        follow = _photo_offer(db, ctx, checkin, now) or _after_question(db, ctx, checkin, now)
+        return _turn(db, ctx, checkin, _schedule_answer(db, ctx, now, part=part) + follow)
 
     if health_notes.is_food_question(text) and not is_urgent(text):
         return _turn(db, ctx, checkin, _food_answer(db, ctx, text, now) + _after_question(db, ctx, checkin, now))

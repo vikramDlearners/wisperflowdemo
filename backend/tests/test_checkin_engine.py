@@ -826,7 +826,7 @@ def test_photo_of_a_named_medicine(db_session, world):
     assert db_session.execute(select(MedicineDose)).scalars().all() == []
 
 
-OFFER = "Do you want to see the images of the medicines for reference?"
+OFFER = "Do you want to see the medicines?"
 
 
 def _with_offer(db_session, world):
@@ -869,13 +869,62 @@ def test_a_dose_answer_to_the_images_question_is_recorded(db_session, world, ans
     assert {d.status for d in db_session.execute(select(MedicineDose)).scalars()} == {status}
 
 
-def test_images_are_not_offered_without_photos_and_only_once(db_session, world):
+def test_images_are_not_offered_without_photos_or_after_a_no(db_session, world):
     engine.start_or_resume(db_session, world["ctx"], NOW)
     assert _ask(db_session, world, "I am fine").bot_messages[-1] == MEDS_LIST
     world["meds"][0].image_data = b"x"
     db_session.commit()
-    assert OFFER in _ask(db_session, world, "Which medicines do I take?").bot_messages
+    assert _ask(db_session, world, "Which medicines do I take?").bot_messages[-1] == OFFER
+    # Asked for the list again without answering: the photos are offered again.
+    assert _ask(db_session, world, "Which medicines do I take?").bot_messages[-1] == OFFER
+    assert _ask(db_session, world, "no").bot_messages == [MEDS_LIST]
     assert OFFER not in _ask(db_session, world, "Which medicines do I take?").bot_messages
+
+
+def test_a_list_after_the_opening_offer_asks_again_and_yes_shows_the_photos(db_session, world):
+    # The opening "Did you take them?" offered the photos; the parent asked for the list instead.
+    _with_offer(db_session, world)
+    assert _ask(db_session, world, "Which medicines do I take today?").bot_messages[-1] == OFFER
+    turn = _ask(db_session, world, "yes")
+    assert shows_photos(turn.bot_messages[0])
+    assert turn.bot_messages[-1] == MEDS_LIST
+    assert db_session.execute(select(MedicineDose)).scalars().all() == []
+
+
+def _listed_with_offer(db_session, world):
+    world["meds"][0].image_data = b"x"
+    world["meds"][0].image_content_type = "image/png"
+    db_session.commit()
+    engine.start_or_resume(db_session, world["ctx"], NOW)
+    turn = _ask(db_session, world, "Which medicines do I take today?")
+    assert turn.bot_messages[-1] == OFFER
+    assert "Amlodipine" in turn.bot_messages[0] and "Metformin" in turn.bot_messages[0]
+
+
+def test_listing_the_medicines_offers_their_photos_and_yes_shows_them(db_session, world):
+    _listed_with_offer(db_session, world)
+    turn = _ask(db_session, world, "yes")
+    assert turn.bot_messages == [
+        "Here is the photo of Amlodipine.\nThere is no photo of Metformin yet. Please ask your family to add one.",
+        "How are you feeling today?",
+    ]
+    assert shows_photos(turn.bot_messages[0])
+    assert turn.checkin.step == "health" and not turn.checkin.health_text
+    assert db_session.execute(select(MedicineDose)).scalars().all() == []
+
+
+def test_no_to_the_photos_after_the_list_carries_on(db_session, world):
+    _listed_with_offer(db_session, world)
+    turn = _ask(db_session, world, "no")
+    assert turn.bot_messages == ["How are you feeling today?"]
+    assert turn.checkin.step == "health" and not turn.checkin.health_text
+
+
+def test_listing_the_medicines_offers_no_photos_when_none_exist(db_session, world):
+    engine.start_or_resume(db_session, world["ctx"], NOW)
+    turn = _ask(db_session, world, "Which medicines do I take today?")
+    assert OFFER not in turn.bot_messages
+    assert turn.bot_messages[-1] == "How are you feeling today?"
 
 
 def test_only_photo_here_messages_show_photos():
