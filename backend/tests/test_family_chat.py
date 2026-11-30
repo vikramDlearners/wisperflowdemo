@@ -7,6 +7,7 @@ import pytest
 from app.core.config import settings
 from app.models.appointment import Appointment
 from app.models.care_profile import CareProfile
+from app.models.dose import MedicineDose
 from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
 from app.models.role import Role
@@ -229,3 +230,22 @@ def test_food_needs_the_profile_permission(home, monkeypatch):
     _health(home, deficiencies="BP")
     monkeypatch.setattr(family_chat, "permission_codes_for", lambda *a: {"dashboard.view"})
     assert home["ask"]("What can Amma eat for lunch?").json()["reply"] == family_chat.NO_ACCESS
+
+
+def test_counts_missed_doses_over_the_last_30_days(home):
+    db, mother = home["db"], home["mother"]
+    bp = Medicine(care_profile_id=mother.id, display_name="Amlodipine")
+    db.add(bp)
+    db.commit()
+    metformin = db.query(Medicine).filter_by(display_name="Metformin").one()
+    for med, days_ago, status in ((metformin, 2, "missed"), (bp, 2, "not_taken"), (metformin, 5, "missed"),
+                                  (metformin, 6, "taken"), (bp, 40, "missed")):
+        db.add(MedicineDose(family_id=home["family"].id, care_profile_id=mother.id, medicine_id=med.id,
+                            dose_date=date.today() - timedelta(days=days_ago), slot="08:00", status=status,
+                            source="chatbot"))
+    db.commit()
+    body = home["ask"]("Can you check and tell me how many days my parent missed the medicines and what "
+                       "medicines my parents missed?").json()
+    assert "missed 3 doses on 2 days" in body["reply"]
+    assert "- Metformin: 2 times" in body["reply"] and "- Amlodipine: 1 time" in body["reply"]
+    assert body["destination"] == "medicines.view"

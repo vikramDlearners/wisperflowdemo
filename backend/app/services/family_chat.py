@@ -7,13 +7,16 @@ Gemini writes the answer when a key is set; without one, or when it fails, the r
 
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.care_profile import CareProfile
+from app.models.dose import MedicineDose
+from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
 from app.models.role import Role
 from app.models.user import User
@@ -28,6 +31,7 @@ from app.services.permissions import PermissionDenied, get_membership, permissio
 from app.services.tasks import list_tasks
 
 MAX_ITEMS = 20
+MISSED_DAYS = 30
 MAX_REPLY = 4000
 
 URGENT_REPLY = (
@@ -90,6 +94,29 @@ def _pick_parent(parents: list[dict[str, Any]], texts: list[str]) -> str | None:
     return parents[0]["care_profile_id"] if parents else None
 
 
+def _missed_doses(db: Session, profile_id: str, today: date) -> dict[str, Any]:
+    """Doses missed or not taken in the last MISSED_DAYS days, today included, per day and per medicine."""
+    start = today - timedelta(days=MISSED_DAYS - 1)
+    rows = db.execute(
+        select(MedicineDose.dose_date, MedicineDose.slot, Medicine.display_name)
+        .join(Medicine, Medicine.id == MedicineDose.medicine_id)
+        .where(MedicineDose.care_profile_id == profile_id, MedicineDose.dose_date.between(start, today),
+               MedicineDose.status.in_(("missed", "not_taken")))
+        .order_by(MedicineDose.dose_date, MedicineDose.slot)
+    ).all()
+    by_medicine: dict[str, int] = {}
+    for _, _, name in rows:
+        by_medicine[name] = by_medicine.get(name, 0) + 1
+    return {
+        "from": str(start),
+        "to": str(today),
+        "days_with_a_missed_dose": len({d for d, _, _ in rows}),
+        "doses_missed": len(rows),
+        "by_medicine": [{"medicine": n, "times": c} for n, c in sorted(by_medicine.items(), key=lambda x: -x[1])],
+        "dates": sorted({str(d) for d, _, _ in rows}, reverse=True)[:MAX_ITEMS],
+    }
+
+
 def collect_facts(db: Session, user_id: str, family_id: str, texts: list[str]) -> dict[str, Any]:
     """What this user may know, for the parent they mean. A section they may not view is left out."""
     codes = permission_codes_for(db, get_membership(db, user_id, family_id))
@@ -118,6 +145,7 @@ def collect_facts(db: Session, user_id: str, family_id: str, texts: list[str]) -
                 {"medicine": d["medicine_name"], "time": d["slot"], "status": d["status"] or "no answer yet"}
                 for d in dash["today_schedule"]
             ]
+            facts["missed_last_30_days"] = _missed_doses(db, chosen, dash["on_date"])
             facts["stock"] = [
                 {
                     "medicine": s["display_name"],
@@ -221,6 +249,19 @@ def _doses(facts: dict) -> str:
     for d in doses:
         time = "" if d["time"] == "any" else f" ({d['time']})"
         lines.append(f"- {d['medicine']}{time}: {d['status'].replace('_', ' ')}")
+    return "\n".join(lines)
+
+
+def _missed(facts: dict) -> str:
+    m, name = facts["missed_last_30_days"], _name(facts)
+    if not m["doses_missed"]:
+        return f"{name} has not missed any medicine in the last {MISSED_DAYS} days."
+    lines = [
+        f"In the last {MISSED_DAYS} days ({_nice_date(m['from'])} to {_nice_date(m['to'])}), {name} missed "
+        f"{_count(m['doses_missed'], 'dose')} on {_count(m['days_with_a_missed_dose'], 'day')}:"
+    ]
+    lines += [f"- {r['medicine']}: {_count(r['times'], 'time')}" for r in m["by_medicine"]]
+    lines.append("Most recent: " + ", ".join(_nice_date(d) for d in m["dates"][:5]) + ".")
     return "\n".join(lines)
 
 
@@ -367,6 +408,10 @@ def rule_reply(text: str, facts: dict[str, Any]) -> tuple[str, str | None]:
         return about_parent(_week_supply, "medicines.view")
     if _has(low, "refills?", "stock", "run(?:ning)? (?:out|low)", "ran out") or (medicine and _has(low, "left", "buy")):
         return about_parent(_stock, "medicines.view")
+    if _has(low, "miss(?:ed|es|ing)?", "forgot", "skipped") and not _has(low, "today") and _has(
+        low, "days?", "weeks?", "months?", "how (?:many|often)", "so far", "last", "past", "recently"
+    ):
+        return about_parent(_missed, "medicines.view")
     today = _has(low, "today", "taken", "taking", "took", "missed")
     if medicine and not today and _has(low, "which", "what", "list", "all"):
         return about_parent(_medicine_list, "medicines.view")
