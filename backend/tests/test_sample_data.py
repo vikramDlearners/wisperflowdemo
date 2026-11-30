@@ -5,14 +5,15 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.models.appointment import Appointment
+from app.models.care_circle import MedicalDocument
 from app.models.health_note import HealthNote
 from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
 from app.models.parent_note import ParentNote
 from app.models.task import Task
 from app.models.user import User
-from app.sample_data import WEEKS_BACK, add_insurance, add_medicine_prices, add_sample_data
-from app.services import care, families, insurance, tasks
+from app.sample_data import WEEKS_BACK, add_insurance, add_medical_documents, add_medicine_prices, add_sample_data
+from app.services import care, families, insurance, medical_file, tasks
 from app.services.dashboard import build_family_dashboard
 from app.services.health_notes import health_summary
 from app.services.weekly_summary import build_week
@@ -91,6 +92,21 @@ def test_older_sample_family_gets_prices(db_session):
     names = [m.display_name for m in db_session.execute(select(Medicine)).scalars()]
     assert len(names) == len(set(names)) == 4
     assert build_family_dashboard(db_session, family.id, profile.id)["next_month_estimate"]["unpriced_count"] == 0
+
+
+def test_sample_family_has_a_medical_file_and_search_finds_the_latest_hba1c(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    docs = db_session.execute(
+        select(MedicalDocument).where(MedicalDocument.care_profile_id == profile.id)).scalars().all()
+    assert {"prescription", "lab", "scan", "discharge", "insurance"} <= {d.kind for d in docs}
+    found = medical_file.search(db_session, owner.id, family.id, profile.id, "When was the last HbA1c?")
+    assert found and found[0]["doc"].title.startswith("HbA1c follow-up")
+
+    before = len(docs)
+    add_medical_documents(db_session, owner, profile)
+    assert len(db_session.execute(
+        select(MedicalDocument).where(MedicalDocument.care_profile_id == profile.id)).scalars().all()) == before
 
 
 def test_sample_family_has_insurance_and_reseeding_adds_no_copies(db_session):

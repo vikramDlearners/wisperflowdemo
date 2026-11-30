@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.activity import ActivityLog
+from app.models.care_circle import MedicalDocument
 from app.models.care_profile import CareProfile
 from app.models.checkin import ChatMessage, HealthCheckin
 from app.models.daily_fine import DailyFine
@@ -105,6 +106,59 @@ VISITS = [
     (-11, "Dr Iyer (sample)", "Knee pain", "Low vitamin D. Start supplements, light exercise."),
     (4, "Dr Rao (sample)", "Monthly checkup", None),
     (12, "Sample Diagnostics", "HbA1c blood test", None),
+]
+
+# The sample medical file: text-only documents (no file bytes) that match the visits and medicines above, so
+# search works ("When was the last HbA1c?"). Each is (kind, title, days from today, the words the file holds,
+# one fact per line as a scan would be read). The insurance paper's number matches the policy in INSURANCE.
+DOCUMENTS = [
+    ("discharge", "Discharge summary — Sample City Hospital (sample)", -168,
+     "Admitted for giddiness and high BP\n"
+     "Diagnosis: Hypertension, Type 2 diabetes mellitus\n"
+     "BP on discharge 150/92 mmHg\n"
+     "Advice: start Amlodipine 5 mg once daily, continue Metformin 500 mg twice daily\n"
+     "Review in 2 weeks"),
+    ("prescription", "Prescription — Dr Rao, sugar (sample)", -53,
+     "Metformin 500 mg, one after breakfast and one after dinner\n"
+     "Diagnosis: Type 2 diabetes mellitus\n"
+     "Advice: less sugar, walk 20 minutes daily\n"
+     "Review after HbA1c test"),
+    ("lab", "HbA1c and lipid profile — Sample Diagnostics (sample)", -52,
+     "HbA1c 7.4 %\n"
+     "Fasting blood sugar 168 mg/dL\n"
+     "Total cholesterol 212 mg/dL\n"
+     "LDL cholesterol 138 mg/dL\n"
+     "HDL cholesterol 44 mg/dL\n"
+     "Triglycerides 180 mg/dL"),
+    ("scan", "Eye examination — City Eye Clinic (sample)", -39,
+     "Both eyes: early (immature) cataract\n"
+     "Intraocular pressure normal\n"
+     "Advice: review in 6 months, no surgery needed now"),
+    ("prescription", "Prescription — Dr Rao, BP (sample)", -25,
+     "Amlodipine 5 mg, one in the morning\n"
+     "Atorvastatin 10 mg, one at night\n"
+     "Continue Metformin 500 mg twice daily\n"
+     "Diagnosis: Hypertension\n"
+     "Advice: reduce salt"),
+    ("lab", "Vitamin D and bone profile — Sample Diagnostics (sample)", -12,
+     "Vitamin D (25-OH) 14 ng/mL (low)\n"
+     "Serum calcium 8.6 mg/dL\n"
+     "Serum phosphorus 3.2 mg/dL\n"
+     "Advice: start Calcium with Vitamin D3"),
+    ("prescription", "Prescription — Dr Iyer, knee (sample)", -11,
+     "Calcium + Vitamin D3, one after lunch\n"
+     "Diagnosis: Low vitamin D, knee pain\n"
+     "Advice: light exercise, physiotherapy"),
+    ("insurance", "Policy schedule — Sample Health Assurance (sample)", -341,
+     "Senior Citizen Care (sample)\n"
+     "Policy number SAMPLE-HLT-100231\n"
+     "Sum insured Rs 5,00,000\n"
+     "Cashless at network hospitals\n"
+     "Waiting period for knee surgery is over"),
+    ("lab", "HbA1c follow-up — Sample Diagnostics (sample)", -5,
+     "HbA1c 6.9 %\n"
+     "Fasting blood sugar 142 mg/dL\n"
+     "Advice: sugar better controlled, continue Metformin"),
 ]
 
 FEELINGS = [
@@ -214,6 +268,33 @@ def _insurance(db: Session, owner: User, profile: CareProfile) -> None:
 def add_insurance(db: Session, owner: User, profile: CareProfile) -> None:
     """Give a family that already has the sample data the sample insurance policies."""
     _insurance(db, owner, profile)
+
+
+def _medical_documents(db: Session, owner: User, profile: CareProfile) -> None:
+    """The sample medical file: prescriptions, lab reports, a scan, a discharge summary and an insurance
+    paper, each made only if its title is not there yet. Safe to run again."""
+    have = set(db.execute(select(MedicalDocument.title)
+                          .where(MedicalDocument.care_profile_id == profile.id)).scalars())
+    tz = ZoneInfo(profile.timezone or "Asia/Kolkata")
+    today = datetime.now(tz).date()
+    for kind, title, offset, text in DOCUMENTS:
+        if title in have:
+            continue
+        doc_date = today + timedelta(days=offset)
+        created = min(_at(doc_date, "11:00", tz), datetime.now(tz))
+        doc = MedicalDocument(family_id=profile.family_id, care_profile_id=profile.id, kind=kind,
+                              title=title, doc_date=doc_date, text=text, uploaded_by_user_id=owner.id,
+                              created_at=created)
+        db.add(doc)
+        db.flush()
+        _log(db, profile.family_id, owner.id, "medical_file.added", "medical_document", doc.id, created,
+             {"kind": kind})
+    db.commit()
+
+
+def add_medical_documents(db: Session, owner: User, profile: CareProfile) -> None:
+    """Give a family that already has the sample data the sample medical file."""
+    _medical_documents(db, owner, profile)
 
 
 def _daily(db, rnd, profile, parent, owner, medicines, days, tz) -> None:
@@ -336,4 +417,5 @@ def add_sample_data(db: Session, owner: User, profile: CareProfile) -> bool:
     _tasks(db, rnd, owner, profile, people, today, tz)
     _notes(db, owner, profile, people, today, tz)
     _insurance(db, owner, profile)
+    _medical_documents(db, owner, profile)
     return True

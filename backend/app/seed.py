@@ -10,7 +10,7 @@ from app.core.db import SessionLocal
 from app.models.care_profile import CareProfile
 from app.models.family import Family
 from app.models.user import User
-from app.sample_data import add_insurance, add_medicine_prices, add_sample_data
+from app.sample_data import add_insurance, add_medical_documents, add_medicine_prices, add_sample_data
 from app.services import care
 from app.services import families
 
@@ -36,7 +36,8 @@ def seed() -> None:
             else:
                 add_medicine_prices(db, existing, profile)
                 add_insurance(db, existing, profile)
-                print("Demo data already present; made sure the sample medicines have prices and the sample insurance is there.")
+                add_medical_documents(db, existing, profile)
+                print("Demo data already present; made sure the sample medicines have prices and the sample insurance and medical file are there.")
             return
         caregiver = User(email=DEMO_EMAIL, display_name=DEMO_NAME)
         db.add(caregiver)
