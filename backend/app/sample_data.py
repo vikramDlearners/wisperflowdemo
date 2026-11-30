@@ -1,7 +1,7 @@
 """Weekly sample data for the demo family (synthetic only).
 
 `add_sample_data` gives a family eight weeks of history and two weeks ahead: three more members,
-two more medicines with doses, BP and sugar readings, check-ins, "I'm fine" taps, meals, notes for
+four more medicines with doses and dummy prices, BP and sugar readings, check-ins, "I'm fine" taps, meals, notes for
 the parent, appointments with doctor notes, and tasks assigned to the members. Every name and email
 is made up. It runs once per family: a second run finds the sample members and changes nothing.
 """
@@ -21,6 +21,7 @@ from app.models.daily_fine import DailyFine
 from app.models.dose import MedicineDose
 from app.models.health_note import HealthNote
 from app.models.meal import MealLog
+from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
 from app.models.parent_note import ParentNote
 from app.models.role import Role
@@ -41,7 +42,19 @@ PARENT_EMAIL = "amma.sample@example.com"
 MEDICINES = [
     ("Metformin 500 mg (sample)", "Sugar", "After breakfast and after dinner", ["08:30", "20:30"]),
     ("Amlodipine 5 mg (sample)", "BP", "One in the morning", ["09:00"]),
+    ("Atorvastatin 10 mg (sample)", "Cholesterol", "One at night", ["21:00"]),
+    ("Calcium + Vitamin D3 (sample)", "Bones", "One after lunch", ["13:30"]),
 ]
+
+# Dummy prices, so the "next month's medicines" estimate has numbers to work with:
+# name -> (price per tablet, tablets in a pack, tablets in stock, days the course still runs or None if ongoing).
+MEDICINE_PRICES = {
+    "Demo Medicine": (Decimal("4.00"), 30, 30, None),
+    "Metformin 500 mg (sample)": (Decimal("2.10"), 60, 18, None),
+    "Amlodipine 5 mg (sample)": (Decimal("3.40"), 30, 12, None),
+    "Atorvastatin 10 mg (sample)": (Decimal("7.80"), 30, 25, None),
+    "Calcium + Vitamin D3 (sample)": (Decimal("9.50"), 15, 6, 14),
+}
 
 TASKS = [
     ("Pick up medicine refill", Decimal("640.00")),
@@ -116,15 +129,35 @@ def _members(db: Session, owner: User, profile: CareProfile) -> tuple[list[User]
 
 
 def _medicines(db: Session, owner: User, profile: CareProfile) -> list[tuple[str, list[str]]]:
+    """The sample medicines, made if missing, priced if they have no price yet. Safe to run again."""
+    have = {m.display_name: m for m in db.execute(
+        select(Medicine).where(Medicine.care_profile_id == profile.id)).scalars()}
     made = []
     for name, purpose, how, times in MEDICINES:
-        med = care.create_medicine(db, owner.id, profile.family_id, profile.id, name,
-                                   instructions_text=how, quantity_remaining=40)
-        med.purpose = purpose
-        reminders.set_reminder_times(db, owner.id, profile.family_id, med.id, times)
+        med = have.get(name)
+        if med is None:
+            med = care.create_medicine(db, owner.id, profile.family_id, profile.id, name, instructions_text=how)
+            med.purpose = purpose
+            reminders.set_reminder_times(db, owner.id, profile.family_id, med.id, times)
+            have[name] = med
         made.append((med.id, times))
+    today = datetime.now(ZoneInfo(profile.timezone or "Asia/Kolkata")).date()
+    for name, (price, pack, stock, course_days) in MEDICINE_PRICES.items():
+        med = have.get(name)
+        if med is None or med.unit_price is not None:
+            continue
+        med.quantity_remaining = stock
+        changes = {"unit_price": price, "total_medicine_count": pack}
+        if course_days is not None:
+            changes["take_until"] = today + timedelta(days=course_days)
+        care.update_medicine(db, owner.id, profile.family_id, med.id, changes)
     db.commit()
     return made
+
+
+def add_medicine_prices(db: Session, owner: User, profile: CareProfile) -> None:
+    """Give a family that already has the sample data the newer sample medicines and their prices."""
+    _medicines(db, owner, profile)
 
 
 def _daily(db, rnd, profile, parent, owner, medicines, days, tz) -> None:

@@ -6,12 +6,14 @@ from sqlalchemy import select
 
 from app.models.appointment import Appointment
 from app.models.health_note import HealthNote
+from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
 from app.models.parent_note import ParentNote
 from app.models.task import Task
 from app.models.user import User
-from app.sample_data import WEEKS_BACK, add_sample_data
+from app.sample_data import WEEKS_BACK, add_medicine_prices, add_sample_data
 from app.services import care, families, tasks
+from app.services.dashboard import build_family_dashboard
 from app.services.health_notes import health_summary
 from app.services.weekly_summary import build_week
 
@@ -67,3 +69,25 @@ def test_second_run_adds_nothing(db_session):
     count = len(db_session.execute(select(Task)).scalars().all())
     assert not add_sample_data(db_session, owner, profile)
     assert len(db_session.execute(select(Task)).scalars().all()) == count
+
+
+def test_next_month_medicine_cost_can_be_estimated(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    estimate = build_family_dashboard(db_session, family.id, profile.id)["next_month_estimate"]
+    assert estimate["unpriced_count"] == 0
+    assert estimate["amount"] > 0
+    by_name = {i["display_name"]: i for i in estimate["items"]}
+    assert by_name["Calcium + Vitamin D3 (sample)"]["days_needed"] < estimate["days"]
+
+
+def test_older_sample_family_gets_prices(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    for med in db_session.execute(select(Medicine)).scalars():
+        med.unit_price = None
+    db_session.commit()
+    add_medicine_prices(db_session, owner, profile)
+    names = [m.display_name for m in db_session.execute(select(Medicine)).scalars()]
+    assert len(names) == len(set(names)) == 4
+    assert build_family_dashboard(db_session, family.id, profile.id)["next_month_estimate"]["unpriced_count"] == 0

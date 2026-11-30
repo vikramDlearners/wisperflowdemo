@@ -338,6 +338,31 @@ docker compose exec backend python -m app.seed
 
 The demo login is `demo.caregiver@example.com`, with the code `123456`.
 
+#### Or load it from the SQL files
+
+`deploy/sql/` holds the same data as plain SQL, for when you would rather use `psql`:
+
+- `01_schema.sql` creates every table, the same as `alembic upgrade head`.
+- `02_sample_data.sql` inserts the sample rows. Its dates are fixed to the day it was made, so
+  the seed command above gives fresher data. It skips rows that are already there.
+
+With Docker the backend already creates the tables when it starts, so load only the data:
+
+```bash
+docker compose exec -T db psql -U carecircle -d carecircle -v ON_ERROR_STOP=1 < deploy/sql/02_sample_data.sql
+```
+
+On a Postgres server without Docker, run both files in order on an empty database:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/sql/01_schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/sql/02_sample_data.sql
+```
+
+To make fresh files after the code changes, run `alembic upgrade head --sql` for the schema, and
+`pg_dump --data-only --column-inserts --on-conflict-do-nothing` on a newly seeded database for
+the data.
+
 ---
 
 ## 7. Check that it works

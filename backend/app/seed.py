@@ -10,7 +10,7 @@ from app.core.db import SessionLocal
 from app.models.care_profile import CareProfile
 from app.models.family import Family
 from app.models.user import User
-from app.sample_data import add_sample_data
+from app.sample_data import add_medicine_prices, add_sample_data
 from app.services import care
 from app.services import families
 
@@ -34,7 +34,8 @@ def seed() -> None:
             elif add_sample_data(db, existing, profile):
                 print(f"Added weekly sample data to family {family.id}.")
             else:
-                print("Demo data already present; nothing to do.")
+                add_medicine_prices(db, existing, profile)
+                print("Demo data already present; made sure the sample medicines have prices.")
             return
         caregiver = User(email=DEMO_EMAIL, display_name=DEMO_NAME)
         db.add(caregiver)
