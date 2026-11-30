@@ -61,8 +61,9 @@ _HAVE_CUES = re.compile(
     # how reports and doctors write it: "K/C/O DM, HTN", "Diagnosis: hypertension", "h/o diabetes"
     r"known case|k/c/o|history of|h/o|diagnosis|impression|on treatment for|"
     r"(?:she|he|they|amma|appa|mother|father|mom|mum|dad) (?:has|have|is having|had))\b"
-    # "Sugar is there", "BP is there for 5 years", but not "Is there sugar in this?"
-    r"|\b(?:is|are) there(?:\s+(?:for|since)\b|\s*$)"
+    # "Sugar is there", "Sugar is there, continue Metformin", "BP is there for 5 years",
+    # but not "Is there sugar in this?"
+    r"|\b(?:is|are) there(?:\s+(?:for|since|and|so)\b|\s*(?:,|$))"
     r"|எனக்கு|பிரச்சனை|मुझे|समस्या|बीमारी|నాకు|സമസ്യ|എനിക്ക്|ನನಗೆ"
 )
 _DIAGNOSED = re.compile(r"\bdiagnosed (?:with|as having)\s+([a-z][a-z \-']{2,60})")

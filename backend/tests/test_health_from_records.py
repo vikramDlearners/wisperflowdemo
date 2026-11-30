@@ -37,6 +37,9 @@ def _appointment(db, w, notes="", doctor_notes=None):
     "words, expected",
     [
         ("Sugar is there", ["Sugar (diabetes)"]),
+        ("Sugar is there, continue Metformin", ["Sugar (diabetes)"]),
+        ("BP is there and sugar is there, review in a month", ["Sugar (diabetes)", "BP"]),
+        ("Is there sugar, or is it sugar-free?", []),
         ("K/C/O DM, HTN", ["Sugar (diabetes)", "BP"]),
         ("Diagnosis: Hypertension", ["BP"]),
         ("Low vitamin D, start supplements", ["Low vitamin D"]),
