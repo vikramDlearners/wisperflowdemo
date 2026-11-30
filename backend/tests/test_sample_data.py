@@ -11,8 +11,8 @@ from app.models.membership import FamilyMember
 from app.models.parent_note import ParentNote
 from app.models.task import Task
 from app.models.user import User
-from app.sample_data import WEEKS_BACK, add_medicine_prices, add_sample_data
-from app.services import care, families, tasks
+from app.sample_data import WEEKS_BACK, add_insurance, add_medicine_prices, add_sample_data
+from app.services import care, families, insurance, tasks
 from app.services.dashboard import build_family_dashboard
 from app.services.health_notes import health_summary
 from app.services.weekly_summary import build_week
@@ -91,3 +91,15 @@ def test_older_sample_family_gets_prices(db_session):
     names = [m.display_name for m in db_session.execute(select(Medicine)).scalars()]
     assert len(names) == len(set(names)) == 4
     assert build_family_dashboard(db_session, family.id, profile.id)["next_month_estimate"]["unpriced_count"] == 0
+
+
+def test_sample_family_has_insurance_and_reseeding_adds_no_copies(db_session):
+    owner, family, profile = _family(db_session)
+    add_sample_data(db_session, owner, profile)
+    add_insurance(db_session, owner, profile)
+    policies = insurance.list_policies(db_session, owner.id, family.id)
+    assert len(policies) == 4
+    assert {p.policy_type for p in policies} == {"health", "accident", "critical_illness"}
+    today = datetime.now(timezone.utc).date()
+    assert (policies[0].renewal_date - today).days <= 30
+    assert all(p.premium and p.sum_insured and p.last_renewed_on for p in policies)

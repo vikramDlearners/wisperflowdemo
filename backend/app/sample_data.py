@@ -20,6 +20,7 @@ from app.models.checkin import ChatMessage, HealthCheckin
 from app.models.daily_fine import DailyFine
 from app.models.dose import MedicineDose
 from app.models.health_note import HealthNote
+from app.models.insurance import InsurancePolicy
 from app.models.meal import MealLog
 from app.models.medicine import Medicine
 from app.models.membership import FamilyMember
@@ -27,7 +28,7 @@ from app.models.parent_note import ParentNote
 from app.models.role import Role
 from app.models.task import Task
 from app.models.user import User
-from app.services import appointments, care, families, reminders
+from app.services import appointments, care, families, insurance, reminders
 
 WEEKS_BACK = 8
 MARKER_EMAIL = "priya.sample@example.com"
@@ -55,6 +56,35 @@ MEDICINE_PRICES = {
     "Atorvastatin 10 mg (sample)": (Decimal("7.80"), 30, 25, None),
     "Calcium + Vitamin D3 (sample)": (Decimal("9.50"), 15, 6, 14),
 }
+
+# Dummy insurance. Days are counted from today: renews in, last renewed ago. "parent" covers the parent,
+# None is a family policy. The responsible person is a MEMBERS email, or None for the caregiver.
+INSURANCE = [
+    dict(policy_type="health", insurer="Sample Health Assurance", plan_name="Senior Citizen Care (sample)",
+         policy_number="SAMPLE-HLT-100231", sum_insured=Decimal("500000"), premium=Decimal("32400"),
+         premium_frequency="yearly", renews_in=24, renewed_ago=341, years=4, cover="parent",
+         agent_name="Ravi Sample (agent)", agent_phone="+91 90000 00011", helpline="1800-000-0001",
+         notes="Cashless at network hospitals. Waiting period for knee surgery is over.",
+         responsible="priya.sample@example.com"),
+    dict(policy_type="health", insurer="Sample General Insurance", plan_name="Super Top-up 10L (sample)",
+         policy_number="SAMPLE-TOP-558812", sum_insured=Decimal("1000000"), premium=Decimal("8900"),
+         premium_frequency="yearly", renews_in=140, renewed_ago=225, years=2, cover="parent",
+         agent_name=None, agent_phone=None, helpline="1800-000-0002",
+         notes="Pays after the first 5 lakh of a claim. Use with the main health policy.",
+         responsible=None),
+    dict(policy_type="accident", insurer="Sample Shield Insurance", plan_name="Personal Accident (sample)",
+         policy_number="SAMPLE-PA-20417", sum_insured=Decimal("200000"), premium=Decimal("1200"),
+         premium_frequency="yearly", renews_in=355, renewed_ago=10, years=3, cover="parent",
+         agent_name=None, agent_phone=None, helpline="1800-000-0003",
+         notes="Covers falls and fractures, including hospital stay.",
+         responsible="arjun.sample@example.com"),
+    dict(policy_type="critical_illness", insurer="Sample Life & Health", plan_name="Family Critical Care (sample)",
+         policy_number="SAMPLE-CI-77310", sum_insured=Decimal("1500000"), premium=Decimal("2150"),
+         premium_frequency="quarterly", renews_in=45, renewed_ago=47, years=1, cover=None,
+         agent_name="Lakshmi Sample (agent)", agent_phone="+91 90000 00022", helpline="1800-000-0004",
+         notes="Family policy. Pays a lump sum on diagnosis of a listed illness.",
+         responsible=None),
+]
 
 TASKS = [
     ("Pick up medicine refill", Decimal("640.00")),
@@ -158,6 +188,32 @@ def _medicines(db: Session, owner: User, profile: CareProfile) -> list[tuple[str
 def add_medicine_prices(db: Session, owner: User, profile: CareProfile) -> None:
     """Give a family that already has the sample data the newer sample medicines and their prices."""
     _medicines(db, owner, profile)
+
+
+def _insurance(db: Session, owner: User, profile: CareProfile) -> None:
+    """The sample policies, each made only if its policy number is not there yet. Safe to run again."""
+    have = set(db.execute(select(InsurancePolicy.policy_number)
+                          .where(InsurancePolicy.family_id == profile.family_id)).scalars())
+    today = datetime.now(ZoneInfo(profile.timezone or "Asia/Kolkata")).date()
+    for p in INSURANCE:
+        if p["policy_number"] in have:
+            continue
+        responsible = owner if p["responsible"] is None else db.execute(
+            select(User).where(User.email == p["responsible"])).scalar_one_or_none() or owner
+        values = {k: v for k, v in p.items()
+                  if k not in ("renews_in", "renewed_ago", "years", "cover", "responsible")}
+        values.update(care_profile_id=profile.id if p["cover"] == "parent" else None,
+                      renewal_date=today + timedelta(days=p["renews_in"]),
+                      start_date=today - timedelta(days=p["renewed_ago"] + 365 * (p["years"] - 1)),
+                      responsible_user_id=responsible.id)
+        policy = insurance.create_policy(db, owner.id, profile.family_id, values)
+        policy.last_renewed_on = today - timedelta(days=p["renewed_ago"])
+    db.commit()
+
+
+def add_insurance(db: Session, owner: User, profile: CareProfile) -> None:
+    """Give a family that already has the sample data the sample insurance policies."""
+    _insurance(db, owner, profile)
 
 
 def _daily(db, rnd, profile, parent, owner, medicines, days, tz) -> None:
@@ -279,4 +335,5 @@ def add_sample_data(db: Session, owner: User, profile: CareProfile) -> bool:
     _visits(db, owner, profile, people, today, tz)
     _tasks(db, rnd, owner, profile, people, today, tz)
     _notes(db, owner, profile, people, today, tz)
+    _insurance(db, owner, profile)
     return True
