@@ -322,6 +322,8 @@ export interface TodayPlanOut {
   refills: RefillOut[];
   visit_points: VisitPoint[];
   birthdays: { name: string; phone: string | null; today: boolean }[];
+  // False when the family said the parent cannot read or write.
+  can_read: boolean;
 }
 
 export function getToday(): Promise<TodayPlanOut> {

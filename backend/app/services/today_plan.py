@@ -31,6 +31,7 @@ from app.services.activity import log_activity
 from app.services.doses import _aware, doses_today, local_now, today_for
 from app.services.notifications import notify
 from app.services.parent_context import ParentContext
+from app.services.profile import get_care_profile_onboarding
 
 LOW_TABLETS = 7
 REFILL_DAYS = 3
@@ -94,6 +95,8 @@ class TodayPlan:
     refills: list[Refill] = field(default_factory=list)
     visit_points: list[Point] = field(default_factory=list)
     birthdays: list[Birthday] = field(default_factory=list)
+    # False when the family said the parent cannot read or write; the page then hides these written lists.
+    can_read: bool = True
 
 
 def _local_clock(profile: CareProfile, dt: datetime) -> str:
@@ -207,6 +210,8 @@ def today(db: Session, ctx: ParentContext, now: datetime) -> TodayPlan:
     profile = ctx.profile
     day = today_for(profile, now)
     plan = TodayPlan(day)
+    fields = get_care_profile_onboarding(db, profile)
+    plan.can_read = fields is None or fields.can_read is not False
     plan.doses = [
         Dose(d.medicine_id, d.name, _local_clock(profile, d.due_at) if d.due_at else d.slot, d.status)
         for d in doses_today(db, profile, now)

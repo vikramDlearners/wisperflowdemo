@@ -39,7 +39,8 @@ export default function ParentToday({ language, profileId }: { language: string;
     return () => window.clearInterval(id);
   }, [refresh, profileId]);
 
-  if (!plan) return null;
+  // A parent who cannot read gets nothing from written lists; the chat speaks to them instead.
+  if (!plan || !plan.can_read) return null;
   const dayName = (iso: string) =>
     new Date(`${iso}T00:00:00`).toLocaleDateString(language, { weekday: "long", day: "numeric", month: "short" });
   const needsYou = plan.refills.some((r) => !r.asked) || plan.visits.length > 0;

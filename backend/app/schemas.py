@@ -655,7 +655,7 @@ SECTION_FIELDS: dict[str, tuple[str, ...]] = {
         "approximate_age",
         "preferred_language",
     ),
-    "communication": ("parent_mobile", "preferred_language"),
+    "communication": ("parent_mobile", "preferred_language", "can_read"),
     "care": ("caregiver_name", "caregiver_relationship", "caregiver_phone", "caregiver_email"),
     "medical": (
         "known_health_conditions",
@@ -681,6 +681,7 @@ class ProfileIn(BaseModel):
     profile_picture_url: str | None = Field(default=None, max_length=500)
     preferred_language: LanguageIn | None = None
     parent_mobile: str | None = Field(default=None, max_length=20)
+    can_read: bool | None = None
     known_health_conditions: str | None = None
     allergies: str | None = None
     primary_doctor_name: str | None = Field(default=None, max_length=120)
@@ -743,6 +744,7 @@ class ProfileOut(BaseModel):
     profile_picture_url: str | None
     preferred_language: str | None
     parent_mobile: str | None
+    can_read: bool | None = None
     known_health_conditions: str | None
     allergies: str | None
     primary_doctor_name: str | None

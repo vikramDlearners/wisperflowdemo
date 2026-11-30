@@ -656,6 +656,7 @@ export interface ParentProfileOut {
   profile_picture_url: string | null;
   preferred_language: string | null;
   parent_mobile: string | null;
+  can_read?: boolean | null;
   known_health_conditions: string | null;
   allergies: string | null;
   primary_doctor_name: string | null;

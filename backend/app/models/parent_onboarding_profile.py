@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -40,6 +40,8 @@ class ParentOnboardingProfile(Base):
 
     # Section: communication
     parent_mobile: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # False when the parent cannot read or write: the parent page then shows no written lists. None means not said.
+    can_read: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # Section: medical
     known_health_conditions: Mapped[str | None] = mapped_column(Text, nullable=True)

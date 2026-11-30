@@ -20,6 +20,7 @@ import {
 } from "../api";
 import { PROFILE_RELATIONSHIPS, isChild } from "../lib/constants";
 import { fetchProfilePhoto, removeProfilePhoto, uploadProfilePhoto } from "../profilePhoto";
+import { copyText } from "../lib/copy";
 
 
 // Care profile page in the shared family workspace layout (sidebar + header).
@@ -42,6 +43,7 @@ interface FormState {
   preferred_name: string;
   relationship: string;
   parent_mobile: string;
+  can_read: "" | "yes" | "no";
   preferred_language: string;
   caregiver_name: string;
   deficiencies: string;
@@ -54,6 +56,7 @@ function toForm(p: ParentProfileOut): FormState {
     preferred_name: p.preferred_name ?? "",
     relationship: p.relationship ?? "",
     parent_mobile: p.parent_mobile ?? "",
+    can_read: p.can_read == null ? "" : p.can_read ? "yes" : "no",
     preferred_language: p.preferred_language ?? "",
     caregiver_name: p.caregiver_name ?? "",
     deficiencies: p.deficiencies ?? "",
@@ -309,7 +312,7 @@ export default function ParentProfilePage() {
   async function handleCopyLink() {
     if (!inviteLink) return;
     try {
-      await navigator.clipboard.writeText(inviteLink);
+      if (!(await copyText(inviteLink))) throw new Error("copy failed");
       setCopied(true);
       setCopyErr(null);
       setTimeout(() => setCopied(false), 2000);
@@ -417,6 +420,7 @@ export default function ParentProfilePage() {
       });
       await save("communication", {
         parent_mobile: orNull(form.parent_mobile),
+        can_read: form.can_read === "" ? null : form.can_read === "yes",
       });
       await save("medical", {
         deficiencies: orNull(form.deficiencies),
@@ -682,6 +686,15 @@ export default function ParentProfilePage() {
                       ))}
                     </select>,
                     languageLabel,
+                  )}
+                  {!child && row(
+                    "Can read and write",
+                    <select value={form.can_read} onChange={(e) => set("can_read")(e.target.value)}>
+                      <option value="">Not sure</option>
+                      <option value="yes">Yes</option>
+                      <option value="no">No, speak to them instead</option>
+                    </select>,
+                    { "": "Not sure", yes: "Yes", no: "No, speak to them instead" }[form.can_read],
                   )}
                   {!child && row(
                     "Voice speed",

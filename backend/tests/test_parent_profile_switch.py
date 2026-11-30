@@ -194,3 +194,13 @@ def test_delete_on_unlinked_care_profile_is_conflict(client, db_session, switch_
         "This parent has no linked account yet, so their profile cannot be deleted."
     )
 
+
+
+def test_communication_saves_whether_the_parent_can_read(client, db_session, switch_setup):
+    s = switch_setup
+    url, h = _url(s["family"].id, s["mom"].id), _auth(db_session, s["manager"])
+    assert client.get(url, headers=h).json()["can_read"] is None
+    for value in (False, True, None):
+        r = client.patch(url, json={"section": "communication", "can_read": value}, headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["can_read"] is value

@@ -110,3 +110,13 @@ def test_parent_api(client, db_session, world):
     mh = {"Authorization": f"Bearer {create_auth_session(db_session, world['manager'].id)}"}
     body = client.get(fam, headers=mh).json()
     assert body["refills"][0]["asked"] is True
+
+
+def test_parent_who_cannot_read_gets_no_written_plan(client, db_session, world):
+    from app.services.profile import get_care_profile_onboarding
+
+    h = {"Authorization": f"Bearer {create_auth_session(db_session, world['parent'].id)}"}
+    assert client.get("/api/parent/today", headers=h).json()["can_read"] is True
+    get_care_profile_onboarding(db_session, world["profile"], create=True).can_read = False
+    db_session.commit()
+    assert client.get("/api/parent/today", headers=h).json()["can_read"] is False

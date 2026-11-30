@@ -126,6 +126,7 @@ _PROFILE_FIELDS = (
     "profile_picture_url",
     "preferred_language",
     "parent_mobile",
+    "can_read",
     "known_health_conditions",
     "allergies",
     "primary_doctor_name",
