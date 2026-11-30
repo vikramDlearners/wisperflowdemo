@@ -50,7 +50,6 @@ def _user_out(user: User) -> UserOut:
 
 @router.post("/request-link", status_code=202)
 def request_link(body: SignInRequest, db: Session = DbSession) -> dict:
-    # Same response whether or not the account exists, so emails cannot be probed.
     request_sign_in_link(db, body.email, body.display_name)
     return {"detail": "If this email can sign in, a link has been sent."}
 
@@ -81,7 +80,6 @@ def signup(body: SignUpRequest, db: Session = DbSession) -> dict:
 
 @router.post("/login", status_code=202)
 def login(body: LoginRequest, db: Session = DbSession) -> dict:
-    # Same response whether or not the account exists, so emails cannot be probed.
     login_with_otp(db, body.email)
     return {"detail": "We sent a code to your email."}
 

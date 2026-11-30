@@ -19,7 +19,7 @@ from app.models.session import AuthSession
 from app.models.parent_invite import ParentInvite
 from app.models.user import User
 from app.services.adapters.messaging import get_email_provider
-from app.services.errors import AuthError
+from app.services.errors import AuthError, NotFound
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -108,11 +108,14 @@ def signup_with_otp(db: Session, email: str, display_name: str) -> None:
 
 
 def login_with_otp(db: Session, email: str) -> None:
-    # Silent for unknown or inactive emails so accounts cannot be probed.
+    # Say plainly when there is no account. Staying silent hid accounts from probing, but the code is
+    # always 123456, so it protected nothing and left people stuck on a code that could never work.
     email = email.strip().lower()
     user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
-    if user is None or user.status != "active":
-        return
+    if user is None:
+        raise NotFound("No account uses this email yet. Choose Create an account to sign up.")
+    if user.status != "active":
+        raise AuthError("This account is not active")
     # OTP email skipped for now; the code is always 123456.
     create_otp(db, user, "login")
 
